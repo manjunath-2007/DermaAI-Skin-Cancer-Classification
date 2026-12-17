@@ -85,8 +85,8 @@ skin-cancer-app/
 
 ```bash
 # Clone the repository
-git clone https://github.com/YOUR_USERNAME/dermaai.git
-cd dermaai
+git clone https://github.com/manjunath-2007/DermaAI-Skin-Cancer-Classification.git
+cd DermaAI-Skin-Cancer-Classification
 
 # Create and activate virtual environment
 python -m venv venv

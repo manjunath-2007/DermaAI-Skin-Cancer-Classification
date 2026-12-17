@@ -310,7 +310,7 @@
       "runtime_verified": "Python 3.13.3, Flask 3.1.3, PyTorch 2.11.0+cu128, TensorFlow 2.20.0, pytest 9.1.1",
       "versions_match_requirements": true
     },
-    "github_repository_url": "https://github.com/manjunath-2007/DermaAI-AI-Powered-Skin-Cancer-Classification-Using-MobileNetV2.git",
+    "github_repository_url": "https://github.com/manjunath-2007/DermaAI-Skin-Cancer-Classification.git",
     "repo_url_verified": false,
     "note": "URL found in reports but repository was not accessed to verify existence"
   },

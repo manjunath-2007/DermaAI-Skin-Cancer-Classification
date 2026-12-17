@@ -2,7 +2,7 @@
 
 **Project:** DermaAI — AI-Powered Skin Cancer Classification Using MobileNetV2 and ConvNeXt-Tiny  
 **Local root:** C:\Users\Manjunath\OneDrive\Desktop\MINI3\skin-cancer-app-simple\skin-cancer-app\  
-**GitHub:** https://github.com/manjunath-2007/DermaAI-AI-Powered-Skin-Cancer-Classification-Using-MobileNetV2.git  
+**GitHub:** https://github.com/manjunath-2007/DermaAI-Skin-Cancer-Classification.git  
 **Current commit:** 94b4af0b15c1f4dd550580e12dafb87fe3211635  
 **Branch:** main (up to date with origin/main)  
 **Report date:** 2026-10-17  
