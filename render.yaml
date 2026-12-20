@@ -1,12 +1,13 @@
 # Render Blueprint for DermaAI Flask Backend (PyTorch ConvNeXt-Tiny + Keras MobileNetV2)
-# NOTE: PyTorch + TensorFlow + both models + domain_reference.npy exceed Render's
-# free 512 MB RAM tier. Select at least a 2 GB RAM (Standard) instance on Render
-# before deploying — this file does not upgrade hardware automatically.
+# WARNING: Render Free provides ~512 MB RAM (no swap). This app loads PyTorch +
+# ConvNeXt-Tiny (~106 MB weights) + domain_reference.npy + OpenCV + NumPy, and
+# lazily loads TensorFlow/Keras + MobileNetV2 (~21 MB weights). Measured RSS
+# exceeds 512 MB — expect OOM kills on Free tier during inference or TF load.
 services:
   - type: web
     name: dermai-backend
     runtime: python
-    plan: standard
+    plan: free
     region: oregon
     buildCommand: |
       pip install --upgrade pip

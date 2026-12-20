@@ -99,7 +99,7 @@
         </div>
 
         <figure class="hero-figure">
-          <img src="{{ url_for('static', filename='img/hero-dermatoscopy.jpg') }}" alt="Dermatologist examining a patient's skin lesion using a handheld dermatoscope in a clinical setting">
+          <img src="{{ url_for('static', filename='img/hero-dermatoscopy.jpg') }}" alt="Dermatologist examining a patient's skin lesion using a handheld dermatoscope in a clinical setting" width="800" height="600" decoding="async">
           <figcaption>
             <span>Clinical dermoscopic examination workflow</span>
             <span id="heroServerStatus"><span class="status-dot{% if model_ready %} ready{% endif %}"></span>{% if model_ready %}Server ready{% else %}Checking server…{% endif %}</span>
@@ -127,7 +127,7 @@
               <span id="activeModelText">{% if active_model == 'mobilenetv2' %}MobileNetV2 (Keras){% else %}ConvNeXt-Tiny (PyTorch){% endif %}</span>
             </span>
           </div>
-          <div>Images are transmitted to the hosted backend and processed in memory &mdash; not intentionally saved by the app (platform log/retention policies may apply).</div>
+          <div>Temporary demo: images are sent via Cloudflare Tunnel to a laptop-hosted Flask backend, processed in memory, and not intentionally saved (platform logs may apply).</div>
         </div>
 
         <div class="workspace">
@@ -206,7 +206,7 @@
 
             <!-- Result Dashboard -->
             <div class="state-result" id="stateResult">
-              <div class="alert-box alert-warn" id="qualityWarningsResult" role="status"></div>
+              <div class="alert-box alert-warn" id="qualityWarningsResult" role="status" aria-live="polite"></div>
 
               <div class="verdict-card" id="verdictCard">
                 <div class="verdict-top">
@@ -509,6 +509,48 @@
               </div>
             </div>
           </div>
+
+          <div class="table-wrap" style="margin-top:20px;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Deployed Model (Held-Out Test Split)</th>
+                  <th>Threshold (&tau;)</th>
+                  <th>Accuracy</th>
+                  <th>Precision</th>
+                  <th>Recall / Sens.</th>
+                  <th>Specificity</th>
+                  <th>F1-Score</th>
+                  <th>ROC-AUC</th>
+                  <th>TN / FP / FN / TP</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>ConvNeXt-Tiny (PyTorch)</strong></td>
+                  <td>0.525</td>
+                  <td>86.05%</td>
+                  <td>63.93%</td>
+                  <td>62.15%</td>
+                  <td>91.70%</td>
+                  <td>63.03%</td>
+                  <td>0.8924</td>
+                  <td>1,116 / 101 / 109 / 179</td>
+                </tr>
+                <tr>
+                  <td><strong>MobileNetV2 (Keras)</strong></td>
+                  <td>0.22</td>
+                  <td>79.80%</td>
+                  <td>48.20%</td>
+                  <td>74.31%</td>
+                  <td>81.10%</td>
+                  <td>58.47%</td>
+                  <td>0.8624</td>
+                  <td>987 / 230 / 74 / 214</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
 
         <!-- Validation Panel -->
@@ -697,6 +739,7 @@
               <li>Heuristic risk-band labels (<code>low &lt; 0.30</code>, <code>medium &ge; 0.30</code>, <code>high &ge; 0.60</code>) are independent of the binary thresholds (0.525 and 0.22) and can disagree with the binary prediction.</li>
               <li>Overall accuracy is heavily influenced by class imbalance; deployed ConvNeXt-Tiny flags <strong>90/164 (54.9%)</strong> test melanoma images.</li>
               <li>Trained and evaluated exclusively on HAM10000 dermoscopic images without external multi-centre validation, patient-level ID separation, or skin-tone subgroup benchmarking.</li>
+              <li>Deployed application metrics above come from the separately trained production checkpoints and are kept strictly separate from exploratory notebook benchmarks reported in the ICSACS-614 paper.</li>
             </ul>
           </article>
         </div>
@@ -714,7 +757,7 @@
               DermaAI integrates a Flask web server with PyTorch and TensorFlow/Keras inference pipelines, automated image-quality screening, input-domain validation, Grad-CAM explainability, and client-side PDF report generation via jsPDF.
             </p>
             <p style="margin-top:12px;">
-              Uploaded images are transmitted to the hosted backend API for analysis, processed in memory by the application, and not intentionally saved to disk by DermaAI. No images are retained by the app after returning the response, though hosting platform logs and retention policies may still apply.
+              This public demonstration connects the Vercel static frontend to a <strong>temporary laptop-hosted Flask backend via Cloudflare Quick Tunnel</strong>. It is intended for research and educational demonstrations rather than permanent clinical or production hosting. Uploaded images are transmitted over HTTPS, processed in memory by the application, and not intentionally saved to disk by DermaAI; however, tunnel and hosting platform logs or retention policies may still apply.
             </p>
           </div>
           <div class="info-card" style="background:var(--warn-bg);border-color:var(--warn-border);">

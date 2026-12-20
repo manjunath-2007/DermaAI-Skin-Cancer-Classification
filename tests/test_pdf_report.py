@@ -15,7 +15,7 @@ APP_JS = APP_DIR / "static" / "js" / "app.js"
 
 
 def _extract_pdf_handler(js: str) -> str:
-    start = js.index("$('downloadPdfBtn').addEventListener('click', () => {")
+    start = js.index("const downloadPdfBtn = $('downloadPdfBtn');")
     end = js.index("\n  });\n\n  // Initial health check", start) + len("\n  });")
     return js[start:end]
 

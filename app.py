@@ -322,7 +322,7 @@ def predict():
     if not allowed(file.filename):
         return jsonify(success=False, error="Only JPG/JPEG/PNG files are accepted."), 400
 
-    raw = file.read()
+    raw = file.read(config.MAX_FILE_SIZE + 1)
     if len(raw) > config.MAX_FILE_SIZE:
         return jsonify(success=False, error="File exceeds 10 MB limit."), 413
 
@@ -345,7 +345,11 @@ def predict():
     # not dermoscopic skin lesions (ordinary photos such as classroom scenes).
     # It runs before the prediction so no heatmap is generated for an image
     # that is going to be refused anyway.
-    domain_result = domain.check_domain(img, second_opinion=mobilenet_cancer_probability)
+    # The decision uses the ConvNeXt embedding distance alone (see domain.py);
+    # the MobileNetV2 second-opinion helper is kept for direct compatibility/
+    # auditing but not invoked on live requests because its discarded result
+    # triggers a ~240 MB, ~8s lazy TensorFlow load on out-of-domain uploads.
+    domain_result = domain.check_domain(img)
     if not domain_result["in_domain"]:
         log.info("Input-domain gate rejected an out-of-domain image (score=%s)",
                  domain_result["score"])
@@ -358,7 +362,7 @@ def predict():
                 result = mobilenet_predict_single(img)
         except Exception as exc:
             log.error("Prediction error: %s", exc)
-            return jsonify(success=False, error=f"Prediction failed: {exc}"), 500
+            return jsonify(success=False, error="Prediction failed due to an internal server error."), 500
         result["analysable"] = True
         result["domain_in_domain"] = True
         result["domain_score"] = domain_result["score"]
@@ -424,7 +428,7 @@ def predict_batch():
             results = mobilenet_predict_batch(images)
     except Exception as exc:
         log.error("Batch prediction error: %s", exc)
-        return jsonify(success=False, error=f"Batch prediction failed: {exc}"), 500
+        return jsonify(success=False, error="Batch prediction failed due to an internal server error."), 500
 
     # Attach quality info to each per-image result
     for pred, qr in zip(results, quality_results):
@@ -434,7 +438,8 @@ def predict_batch():
 
     # Input-domain gate: refuse to emit a cancer verdict for images that are
     # not dermoscopic skin lesions (ordinary photos such as classroom scenes).
-    domain_results = domain.check_domains(images, second_opinion=mobilenet_cancer_probability)
+    # Decision uses embedding distance alone (avoids discarding a lazy TF load).
+    domain_results = domain.check_domains(images)
     for pred, dom in zip(results, domain_results):
         pred["analysable"] = True
         pred["domain_in_domain"] = dom["in_domain"]
@@ -452,6 +457,15 @@ def predict_batch():
     }
     log.info("Batch prediction: %d images, model=%s", len(results), active_model)
     return jsonify(response)
+
+
+@app.after_request
+def add_security_headers(response):
+    """Attach basic defensive HTTP headers to every response."""
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    return response
 
 
 @app.errorhandler(413)

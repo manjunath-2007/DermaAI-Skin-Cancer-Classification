@@ -8,6 +8,7 @@
 
   const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
   const ALLOWED_TYPES = ['image/jpeg', 'image/png'];
+  const ALLOWED_EXT_RE = /\.(jpe?g|png)$/i;
   const API_BASE = String(window.DERMAAI_API_BASE_URL || '').replace(/\/+$/, '');
   const apiUrl = (path) => `${API_BASE}${path}`;
   const $ = (id) => document.getElementById(id);
@@ -136,9 +137,11 @@
       }
     } catch {
       const dot = $('modelStatusDot');
+      const text = $('activeModelText');
       const hero = $('heroServerStatus');
       if (dot) dot.className = 'status-dot error';
-      if (hero) hero.innerHTML = '<span class="status-dot error"></span>Server unreachable';
+      if (text) text.textContent = 'Demo backend offline';
+      if (hero) hero.innerHTML = '<span class="status-dot error"></span>Backend offline';
     }
   }
 
@@ -156,7 +159,8 @@
   function handleFile(file) {
     setError('');
     if (!file) return;
-    if (!ALLOWED_TYPES.includes(file.type)) {
+    const typeOk = ALLOWED_TYPES.includes(file.type) || (!file.type && ALLOWED_EXT_RE.test(file.name || ''));
+    if (!typeOk) {
       setError('Unsupported file type. Please upload a JPG, JPEG, or PNG image.');
       return;
     }
@@ -283,9 +287,9 @@
     } catch (err) {
       setResultState('idle');
       if (err.name === 'AbortError') {
-        setError('Request timed out while waiting for the server. Please try again.');
+        setError('Request timed out while waiting for the backend. Please try again.');
       } else if (err instanceof TypeError) {
-        setError('Could not reach the Flask server. Confirm the server is running and try again.');
+        setError('Could not reach the DermaAI backend. The temporary demo tunnel or Flask server may be offline.');
       } else {
         setError(err.message || 'An error occurred during analysis.');
       }
@@ -423,12 +427,15 @@
   }
 
   // ── PDF Report Generation (jsPDF) ──────────────────────────────────
-  $('downloadPdfBtn').addEventListener('click', () => {
+  const downloadPdfBtn = $('downloadPdfBtn');
+  downloadPdfBtn.addEventListener('click', () => {
     if (!lastResult) return;
     if (!window.jspdf || !window.jspdf.jsPDF) {
       window.print();
       return;
     }
+    downloadPdfBtn.disabled = true;
+    try {
 
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ unit: 'mm', format: 'a4' });
@@ -630,6 +637,9 @@
       doc.text(`Page ${p} of ${totalPages}`, pageW - margin, pageH - 8, { align: 'right' });
     }
     doc.save(`DermaAI-report-${reportId}.pdf`);
+    } finally {
+      downloadPdfBtn.disabled = false;
+    }
   });
 
   // Initial health check

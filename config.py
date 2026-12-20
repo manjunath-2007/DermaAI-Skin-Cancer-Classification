@@ -75,9 +75,14 @@ FLASK_PORT = int(os.environ.get("DERMA_PORT", "5000"))
 FLASK_DEBUG = os.environ.get("DERMA_DEBUG", "false").lower() == "true"
 
 # Comma-separated list of allowed browser origins for CORS (e.g. Vercel frontend).
-# When unset (local dev), defaults to "*" so local testing works unchanged.
+# Defaults strictly to the production Vercel origin and local dev origins.
+DEFAULT_CORS_ORIGINS = [
+    "https://derma-ai-skin-cancer-classification.vercel.app",
+    "http://127.0.0.1:5000",
+    "http://localhost:5000",
+]
 _raw_cors = os.environ.get("CORS_ORIGINS", "").strip()
-CORS_ORIGINS = [o.strip() for o in _raw_cors.split(",") if o.strip()] if _raw_cors else "*"
+CORS_ORIGINS = [o.strip() for o in _raw_cors.split(",") if o.strip()] if _raw_cors else DEFAULT_CORS_ORIGINS
 
 # ──────────────────────────────────────────────────────────────────────
 # Image quality checks
@@ -163,7 +168,8 @@ ENABLE_GRADCAM_BATCH = False        # skip for batch (performance)
 DISCLAIMER = (
     "This tool is an experimental research and educational prototype, not a medical diagnosis. "
     "Always consult a qualified dermatologist for any skin concern. "
-    "Uploaded images are transmitted to the hosted backend for in-memory processing and are "
-    "not intentionally saved by the application, though hosting platform logs and retention "
-    "policies may still apply."
+    "In the live demonstration, uploaded images are transmitted over HTTPS to a temporary "
+    "laptop-hosted Flask backend via Cloudflare Quick Tunnel for in-memory processing and are "
+    "not intentionally saved by the application, though tunnel/hosting platform logs and "
+    "retention policies may still apply."
 )
