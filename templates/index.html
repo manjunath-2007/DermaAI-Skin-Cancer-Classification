@@ -127,7 +127,7 @@
               <span id="activeModelText">{% if active_model == 'mobilenetv2' %}MobileNetV2 (Keras){% else %}ConvNeXt-Tiny (PyTorch){% endif %}</span>
             </span>
           </div>
-          <div>Processing occurs in memory &mdash; uploaded images are never saved to disk.</div>
+          <div>Images are transmitted to the hosted backend and processed in memory &mdash; not intentionally saved by the app (platform log/retention policies may apply).</div>
         </div>
 
         <div class="workspace">
@@ -714,7 +714,7 @@
               DermaAI integrates a Flask web server with PyTorch and TensorFlow/Keras inference pipelines, automated image-quality screening, input-domain validation, Grad-CAM explainability, and client-side PDF report generation via jsPDF.
             </p>
             <p style="margin-top:12px;">
-              All uploaded images are processed strictly in memory and discarded after the response is returned. No user photos are stored on disk or sent to third-party services.
+              Uploaded images are transmitted to the hosted backend API for analysis, processed in memory by the application, and not intentionally saved to disk by DermaAI. No images are retained by the app after returning the response, though hosting platform logs and retention policies may still apply.
             </p>
           </div>
           <div class="info-card" style="background:var(--warn-bg);border-color:var(--warn-border);">

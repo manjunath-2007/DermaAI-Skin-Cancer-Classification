@@ -1,0 +1,43 @@
+# Render Blueprint for DermaAI Flask Backend (PyTorch ConvNeXt-Tiny + Keras MobileNetV2)
+# NOTE: PyTorch + TensorFlow + both models + domain_reference.npy exceed Render's
+# free 512 MB RAM tier. Select at least a 2 GB RAM (Standard) instance on Render
+# before deploying — this file does not upgrade hardware automatically.
+services:
+  - type: web
+    name: dermai-backend
+    runtime: python
+    plan: standard
+    region: oregon
+    buildCommand: |
+      pip install --upgrade pip
+      pip install -r requirements-render.txt
+      python scripts/download_model.py
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 2 --timeout 180
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.3
+      - key: DERMA_DEBUG
+        value: "false"
+      - key: CONVNEXT_DEVICE
+        value: cpu
+      - key: OPENBLAS_NUM_THREADS
+        value: "1"
+      - key: OMP_NUM_THREADS
+        value: "1"
+      - key: MKL_NUM_THREADS
+        value: "1"
+      - key: TF_ENABLE_ONEDNN_OPTS
+        value: "0"
+      - key: TF_CPP_MIN_LOG_LEVEL
+        value: "3"
+      # Public GitHub Release URL for the primary ConvNeXt-Tiny checkpoint
+      - key: CONVNEXT_MODEL_URL
+        value: https://github.com/manjunath-2007/DermaAI-Skin-Cancer-Classification/releases/download/v1.0.0-icsacs2026/convnext_tiny_best.pt
+      # Expected SHA-256 digest for integrity verification
+      - key: CONVNEXT_SHA256
+        value: 7ba76f6e54b0082c7602d3a411717545c16faae979b14cdf05c5ec49f5ed16ac
+      # Comma-separated allowed Vercel origins, e.g.
+      # https://your-project.vercel.app
+      - key: CORS_ORIGINS
+        sync: false

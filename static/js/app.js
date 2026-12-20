@@ -8,6 +8,8 @@
 
   const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
   const ALLOWED_TYPES = ['image/jpeg', 'image/png'];
+  const API_BASE = String(window.DERMAAI_API_BASE_URL || '').replace(/\/+$/, '');
+  const apiUrl = (path) => `${API_BASE}${path}`;
   const $ = (id) => document.getElementById(id);
 
   let selectedFile = null;
@@ -118,7 +120,7 @@
   // ── Live Health Check (GET /health) ────────────────────────────────
   async function checkHealth() {
     try {
-      const res = await fetch('/health');
+      const res = await fetch(apiUrl('/health'));
       if (!res.ok) throw new Error('Health check unavailable');
       const data = await res.json();
       serverActiveModel = data.active_model || 'convnext_tiny';
@@ -260,7 +262,7 @@
       const formData = new FormData();
       formData.append('file', selectedFile);
 
-      const res = await fetch('/predict', {
+      const res = await fetch(apiUrl('/predict'), {
         method: 'POST',
         body: formData,
         signal: controller.signal,

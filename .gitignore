@@ -66,6 +66,7 @@ visualizations/
 # Distribution / packaging
 dist/
 build/
+vercel-dist/
 *.egg-info/
 
 # Trained model checkpoints (>100 MB — excluded from Git; use Git LFS or manual download)

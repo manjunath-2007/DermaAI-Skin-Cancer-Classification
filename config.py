@@ -30,7 +30,7 @@ CONVNEXT_BEST = os.path.join(RESULTS_DIR, "checkpoints", "stage2_epoch13.pt")
 CONVNEXT_THRESHOLD = 0.525          # argmax F1 on validation
 CONVNEXT_INPUT_SIZE = (224, 224)
 CONVNEXT_BATCH_SIZE = 32            # effective batch for inference
-CONVNEXT_DEVICE = "cuda"            # "cuda" or "cpu"
+CONVNEXT_DEVICE = os.environ.get("CONVNEXT_DEVICE", "cuda")  # "cuda" or "cpu"
 
 # ConvNeXt preprocessing: raw RGB [0, 255] -> ImageNet norm INSIDE model
 CONVNEXT_MEAN = (0.485, 0.456, 0.406)
@@ -73,6 +73,11 @@ LABEL_MAP = {
 FLASK_HOST = os.environ.get("DERMA_HOST", "0.0.0.0")
 FLASK_PORT = int(os.environ.get("DERMA_PORT", "5000"))
 FLASK_DEBUG = os.environ.get("DERMA_DEBUG", "false").lower() == "true"
+
+# Comma-separated list of allowed browser origins for CORS (e.g. Vercel frontend).
+# When unset (local dev), defaults to "*" so local testing works unchanged.
+_raw_cors = os.environ.get("CORS_ORIGINS", "").strip()
+CORS_ORIGINS = [o.strip() for o in _raw_cors.split(",") if o.strip()] if _raw_cors else "*"
 
 # ──────────────────────────────────────────────────────────────────────
 # Image quality checks
@@ -156,7 +161,9 @@ ENABLE_GRADCAM_BATCH = False        # skip for batch (performance)
 # Medical disclaimer
 # ──────────────────────────────────────────────────────────────────────
 DISCLAIMER = (
-    "This tool is for decision support only and is not a medical diagnosis. "
+    "This tool is an experimental research and educational prototype, not a medical diagnosis. "
     "Always consult a qualified dermatologist for any skin concern. "
-    "Images are analysed in memory and are never stored or transmitted."
+    "Uploaded images are transmitted to the hosted backend for in-memory processing and are "
+    "not intentionally saved by the application, though hosting platform logs and retention "
+    "policies may still apply."
 )

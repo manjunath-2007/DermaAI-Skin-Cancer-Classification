@@ -20,7 +20,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger(__name__)
 
 app = Flask(__name__)
-CORS(app)
+CORS(app, resources={r"/*": {"origins": config.CORS_ORIGINS}})
 app.config["MAX_CONTENT_LENGTH"] = config.MAX_BATCH_FILE_SIZE
 
 # Model state
