@@ -1,398 +1,635 @@
-'use strict';
+/* ==========================================================================
+   DermaAI — Frontend Integration (Flask API + Grad-CAM + Quality + PDF)
+   Connects cleanly to: GET /health, POST /predict (multipart field: "file")
+   ========================================================================== */
 
-const $ = id => document.getElementById(id);
+(() => {
+  'use strict';
 
-// ── DOM refs ──────────────────────────────────────────────────
-const fileInput      = $('fileInput');
-const dropzone       = $('dropzone');
-const dropPrompt     = $('dropPrompt');
-const previewWrap    = $('previewWrap');
-const previewImg     = $('previewImg');
-const changeBtn      = $('changeBtn');
-const removeBtn      = $('removeBtn');
-const analyseBtn     = $('analyseBtn');
-const analyseBtnText = $('analyseBtnText');
-const analyseSpinner = $('analyseSpinner');
-const clientError    = $('clientError');
-const serverError    = $('serverError');
-const serverErrorMsg = $('serverErrorMsg');
-const resultsCard    = $('resultsCard');
-const modelBadge     = $('modelBadge');
-const themeToggle    = $('themeToggle');
+  const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
+  const ALLOWED_TYPES = ['image/jpeg', 'image/png'];
+  const $ = (id) => document.getElementById(id);
 
-const MAX_SIZE = 10 * 1024 * 1024;
-const ALLOWED  = ['image/jpeg', 'image/png'];
+  let selectedFile = null;
+  let lastResult = null;
+  let previewObjectUrl = null;
+  let serverActiveModel = 'convnext_tiny';
 
-let currentFile = null;
-
-// ── Theme ─────────────────────────────────────────────────────
-const html = document.documentElement;
-const saved = localStorage.getItem('theme') || 'dark';
-html.setAttribute('data-theme', saved);
-updateThemeIcon(saved);
-
-themeToggle.addEventListener('click', () => {
-  const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-  html.setAttribute('data-theme', next);
-  localStorage.setItem('theme', next);
-  updateThemeIcon(next);
-});
-
-function updateThemeIcon(theme) {
-  // swap sun/moon SVG path
-  const svg = themeToggle.querySelector('svg');
-  if (theme === 'light') {
-    svg.innerHTML = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
-    themeToggle.setAttribute('aria-label', 'Toggle dark mode');
-  } else {
-    svg.innerHTML = '<circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>';
-    themeToggle.setAttribute('aria-label', 'Toggle light mode');
-  }
-}
-
-// ── Health check ──────────────────────────────────────────────
-(async function checkHealth() {
-  try {
-    const res  = await fetch('/health', { signal: AbortSignal.timeout(5000) });
-    const data = await res.json();
-    if (data.model_loaded) {
-      modelBadge.className = 'status-pill ready';
-      modelBadge.innerHTML = '<span class="status-dot"></span>Model ready';
-    } else {
-      modelBadge.className = 'status-pill error';
-      modelBadge.innerHTML = '<span class="status-dot"></span>Model not loaded';
-    }
-  } catch {
-    modelBadge.className = 'status-pill error';
-    modelBadge.innerHTML = '<span class="status-dot"></span>Server offline';
-  }
-})();
-
-// ── File handling ─────────────────────────────────────────────
-function setFile(f) {
-  if (!f) return;
-  if (!ALLOWED.includes(f.type)) {
-    showClientError('Only JPG and PNG images are accepted.');
-    return;
-  }
-  if (f.size > MAX_SIZE) {
-    showClientError('That file is too large. Maximum size is 10 MB.');
-    return;
-  }
-  currentFile = f;
-  hideClientError();
-  hideServerError();
-  resultsCard.hidden = true;
-
-  const reader = new FileReader();
-  reader.onload = e => {
-    previewImg.src = e.target.result;
-    dropPrompt.hidden  = true;
-    previewWrap.hidden = false;
-  };
-  reader.readAsDataURL(f);
-  analyseBtn.disabled = false;
-}
-
-fileInput.addEventListener('change', () => setFile(fileInput.files[0]));
-
-dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('dragover'); });
-dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
-dropzone.addEventListener('drop', e => {
-  e.preventDefault();
-  dropzone.classList.remove('dragover');
-  if (e.dataTransfer.files.length) setFile(e.dataTransfer.files[0]);
-});
-dropzone.addEventListener('keydown', e => {
-  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); }
-});
-
-changeBtn.addEventListener('click', e => { e.stopPropagation(); fileInput.click(); });
-removeBtn.addEventListener('click', e => { e.stopPropagation(); resetUpload(); });
-
-// ── Analyse ───────────────────────────────────────────────────
-analyseBtn.addEventListener('click', async () => {
-  if (!currentFile) return;
-  setLoading(true);
-  hideClientError();
-  hideServerError();
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 30000);
-
-  try {
-    const fd = new FormData();
-    fd.append('file', currentFile);
-
-    const res = await fetch('/predict', { method: 'POST', body: fd, signal: controller.signal });
-    clearTimeout(timeout);
-    const data = await res.json();
-
-    if (!res.ok || !data.success) {
-      throw new Error(data.error || `Server error (${res.status})`);
-    }
-    showResults(data);
-    resultsCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-
-  } catch (err) {
-    clearTimeout(timeout);
-    let msg;
-    if (err.name === 'AbortError') {
-      msg = 'Request timed out after 30 seconds. The server may be busy — try again.';
-    } else if (!navigator.onLine || err.message === 'Failed to fetch' || err.message.includes('NetworkError')) {
-      msg = "Can't reach the server. Make sure the Flask app is running, then try again.";
-    } else {
-      msg = err.message;
-    }
-    showServerError(msg);
-  } finally {
-    setLoading(false);
-  }
-});
-
-// ── Results ───────────────────────────────────────────────────
-// Descriptions for binary output
-const RESULT_INFO = {
-  malignant: {
-    label: 'Most resembles a malignant lesion',
-    desc:  'The model found features associated with malignant skin lesions. This is not a diagnosis — please show it to a dermatologist.',
-  },
-  benign: {
-    label: 'Most resembles a benign lesion',
-    desc:  'The model found no strong indicators of malignancy. Keep an eye on any changes in size, shape or colour.',
-  },
-};
-
-const CLASS_LABELS = {
-  'akiec': 'Actinic keratoses',
-  'bcc':   'Basal cell carcinoma',
-  'bkl':   'Benign keratosis-like lesions',
-  'df':    'Dermatofibroma',
-  'mel':   'Melanoma',
-  'nv':    'Melanocytic nevi',
-  'vasc':  'Vascular lesions',
-};
-
-function showResults(d) {
-  showQualityWarnings(d.quality_warnings);
-
-  // The backend refuses to diagnose images outside the lesion domain.
-  if (d.analysable === false) {
-    $('resultLabel').textContent = 'This image cannot be analysed';
-    $('resultDesc').textContent  = "This doesn't look like a close-up photo of a skin lesion, so no result was produced. Please upload a photo of the skin area that fills the frame, in focus and in good light.";
-    $('riskPill').className = 'risk-pill low';
-    $('riskPill').textContent = 'No result produced';
-    $('binaryBars').hidden = true;
-    $('multiClassBars').hidden = true;
-    $('confidenceSection').hidden = true;
-    resultsCard.hidden = false;
-    return;
+  // ── Navigation & Mobile Menu ───────────────────────────────────────
+  const navToggle = $('navToggle');
+  const mobileNav = $('mobileNav');
+  if (navToggle && mobileNav) {
+    navToggle.addEventListener('click', () => {
+      const open = mobileNav.classList.toggle('open');
+      navToggle.setAttribute('aria-expanded', String(open));
+    });
+    mobileNav.querySelectorAll('a').forEach((link) => {
+      link.addEventListener('click', () => {
+        mobileNav.classList.remove('open');
+        navToggle.setAttribute('aria-expanded', 'false');
+      });
+    });
   }
 
-  // Check if multi-class probabilities are provided
-  if (d.probabilities && typeof d.probabilities === 'object') {
-    showMultiClassResults(d);
-    return;
+  // Highlight active section link on scroll
+  const navAnchors = Array.from(document.querySelectorAll('#navLinks a'));
+  const sectionIds = navAnchors.map((a) => a.getAttribute('href').slice(1));
+  const sections = sectionIds.map((id) => document.getElementById(id)).filter(Boolean);
+  if ('IntersectionObserver' in window && sections.length) {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            navAnchors.forEach((a) => {
+              a.classList.toggle('active', a.getAttribute('href') === `#${entry.target.id}`);
+            });
+          }
+        });
+      },
+      { rootMargin: '-35% 0px -55% 0px', threshold: 0 }
+    );
+    sections.forEach((sec) => observer.observe(sec));
   }
 
-  // Binary output
-  const isMalignant = d.cancer_detected;
-  const type  = isMalignant ? 'malignant' : 'benign';
-  const info  = RESULT_INFO[type];
-  const cancerPct = Math.round(d.cancer_probability * 100);
-  const confPct   = Math.round(d.confidence * 100);
+  // ── Performance Split Tabs ─────────────────────────────────────────
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.tab;
+      document.querySelectorAll('.tab-btn').forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-selected', String(active));
+      });
+      const testPanel = $('panelTest');
+      const valPanel = $('panelVal');
+      if (testPanel) testPanel.classList.toggle('active', target === 'test');
+      if (valPanel) valPanel.classList.toggle('active', target === 'val');
+    });
+  });
 
-  $('resultLabel').textContent = info.label;
-  $('resultDesc').textContent  = info.desc;
+  // ── Helpers ────────────────────────────────────────────────────────
+  function formatModelName(modelKey) {
+    if (modelKey === 'mobilenetv2') return 'MobileNetV2 (Keras)';
+    if (modelKey === 'convnext_tiny') return 'ConvNeXt-Tiny (PyTorch)';
+    return modelKey || 'Unknown';
+  }
 
-  const pill = $('riskPill');
-  pill.className = `risk-pill ${d.risk_level}`;
-  const pillText = {
-    high:   'Worth showing a doctor soon',
-    medium: 'Keep an eye on it and consider a check-up',
-    low:    'Likely low risk, keep an eye on changes',
-  };
-  pill.textContent = pillText[d.risk_level] || d.risk_level;
+  function formatBytes(bytes) {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
 
-  // Show binary bars, hide multi-class
-  $('binaryBars').hidden = false;
-  $('multiClassBars').hidden = true;
-  $('confidenceSection').hidden = false;
+  function setError(message) {
+    const box = $('uploadError');
+    if (!box) return;
+    box.textContent = message || '';
+    box.classList.toggle('visible', Boolean(message));
+  }
 
-  // malignancy bar
-  animateBar('confFill', 'confPct', 'confTrack', cancerPct, !isMalignant);
-
-  // confidence bar
-  animateBar('confConfFill', 'confConfPct', 'confConfTrack', confPct, false);
-
-  resultsCard.hidden = false;
-}
-
-// ── Image-quality warnings (backend: d.quality_warnings) ───────
-// Advisory only — the prediction is still shown. No-op when the
-// active page has no .quality-warnings container.
-function showQualityWarnings(warnings) {
-  const boxes = document.querySelectorAll('.quality-warnings');
-  if (!boxes.length) return;
-  const list = Array.isArray(warnings) ? warnings : [];
-  boxes.forEach(box => {
+  function renderQualityWarnings(targetId, warnings) {
+    const box = $(targetId);
+    if (!box) return;
     box.textContent = '';
-    if (!list.length) { box.hidden = true; return; }
-    const title = document.createElement('div');
-    title.className = 'qw-title';
+    const list = Array.isArray(warnings) ? warnings : [];
+    if (!list.length) {
+      box.classList.remove('visible');
+      return;
+    }
+    const title = document.createElement('strong');
     title.textContent = 'Image quality notice';
     const ul = document.createElement('ul');
-    list.forEach(w => {
+    list.forEach((w) => {
       const li = document.createElement('li');
       li.textContent = (w && w.message) ? w.message : String(w);
       ul.appendChild(li);
     });
     box.appendChild(title);
     box.appendChild(ul);
-    box.hidden = false;
-  });
-}
-
-function showMultiClassResults(d) {
-  const probs = d.probabilities;
-  // Sort classes by probability descending
-  const sorted = Object.entries(probs)
-    .map(([key, val]) => ({ key, val: Number(val) }))
-    .sort((a, b) => b.val - a.val);
-
-  // Top class determines main label
-  const top = sorted[0];
-  const topLabel = CLASS_LABELS[top.key] || top.key;
-  const topPct = Math.round(top.val * 100);
-
-  const isMalignant = top.key === 'mel' || top.key === 'bcc' || top.key === 'akiec';
-  $('resultLabel').textContent = `Most resembles ${topLabel.toLowerCase()}`;
-  $('resultDesc').textContent = isMalignant
-    ? 'The model found features associated with malignant skin lesions. This is not a diagnosis — please show it to a dermatologist.'
-    : 'The model found no strong indicators of malignancy. Keep an eye on any changes in size, shape or colour.';
-
-  // Risk pill based on top malignant probability
-  const malignantProb = (probs.mel || 0) + (probs.bcc || 0) + (probs.akiec || 0);
-  let risk = 'low';
-  if (malignantProb >= 0.6) risk = 'high';
-  else if (malignantProb >= 0.3) risk = 'medium';
-
-  const pill = $('riskPill');
-  pill.className = `risk-pill ${risk}`;
-  const pillText = {
-    high:   'Worth showing a doctor soon',
-    medium: 'Keep an eye on it and consider a check-up',
-    low:    'Likely low risk, keep an eye on changes',
-  };
-  pill.textContent = pillText[risk];
-
-  // Show multi-class bars, hide binary
-  $('binaryBars').hidden = true;
-  $('multiClassBars').hidden = false;
-  $('confidenceSection').hidden = true;
-
-  // Build class bars
-  const container = $('classBars');
-  container.innerHTML = '';
-  sorted.forEach(({ key, val }) => {
-    const pct = Math.round(val * 100);
-    const label = CLASS_LABELS[key] || key;
-    const isMal = key === 'mel' || key === 'bcc' || key === 'akiec';
-    const row = document.createElement('div');
-    row.className = 'class-bar-row';
-    row.innerHTML = `
-      <div class="class-bar-label">
-        <span>${label}</span>
-        <strong>${pct}%</strong>
-      </div>
-      <div class="conf-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
-        <div class="conf-fill ${isMal ? '' : 'benign'}" style="width: 0%"></div>
-      </div>
-    `;
-    container.appendChild(row);
-    // Animate
-    const fill = row.querySelector('.conf-fill');
-    animateFill(fill, pct);
-  });
-
-  resultsCard.hidden = false;
-}
-
-function animateBar(fillId, pctId, trackId, pct, isBenign) {
-  const fill  = $(fillId);
-  const label = $(pctId);
-  const track = $(trackId);
-
-  fill.className = 'conf-fill' + (fillId === 'confConfFill' ? ' conf-fill--conf' : (isBenign ? ' benign' : ''));
-  fill.style.width = '0%';
-  track.setAttribute('aria-valuenow', pct);
-  label.textContent = '0%';
-
-  // count-up
-  let start = null;
-  const duration = 700;
-  function step(ts) {
-    if (!start) start = ts;
-    const progress = Math.min((ts - start) / duration, 1);
-    const eased = 1 - Math.pow(1 - progress, 3);
-    const current = Math.round(eased * pct);
-    label.textContent = current + '%';
-    fill.style.width  = current + '%';
-    if (progress < 1) requestAnimationFrame(step);
+    box.classList.add('visible');
   }
-  requestAnimationFrame(step);
-}
 
-function animateFill(fill, pct) {
-  fill.style.width = '0%';
-  let start = null;
-  const duration = 700;
-  function step(ts) {
-    if (!start) start = ts;
-    const progress = Math.min((ts - start) / duration, 1);
-    const eased = 1 - Math.pow(1 - progress, 3);
-    const current = Math.round(eased * pct);
-    fill.style.width = current + '%';
-    if (progress < 1) requestAnimationFrame(step);
+  function setResultState(state) {
+    $('stateIdle').style.display = state === 'idle' ? 'flex' : 'none';
+    $('stateLoading').style.display = state === 'loading' ? 'flex' : 'none';
+    $('stateResult').classList.toggle('visible', state === 'result');
   }
-  requestAnimationFrame(step);
-}
 
-// ── Reset ─────────────────────────────────────────────────────
-$('resetBtn').addEventListener('click', () => {
-  resetUpload();
-  resultsCard.hidden = true;
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-});
+  // ── Live Health Check (GET /health) ────────────────────────────────
+  async function checkHealth() {
+    try {
+      const res = await fetch('/health');
+      if (!res.ok) throw new Error('Health check unavailable');
+      const data = await res.json();
+      serverActiveModel = data.active_model || 'convnext_tiny';
+      const label = formatModelName(serverActiveModel);
+      const ready = Boolean(data.model_loaded);
+      const dot = $('modelStatusDot');
+      const text = $('activeModelText');
+      const hero = $('heroServerStatus');
+      if (dot) dot.className = `status-dot ${ready ? 'ready' : 'error'}`;
+      if (text) text.textContent = ready ? label : `${label} (not loaded)`;
+      if (hero) {
+        hero.innerHTML = `<span class="status-dot ${ready ? 'ready' : 'error'}"></span>${ready ? 'Model ready' : 'Model offline'}`;
+      }
+    } catch {
+      const dot = $('modelStatusDot');
+      const hero = $('heroServerStatus');
+      if (dot) dot.className = 'status-dot error';
+      if (hero) hero.innerHTML = '<span class="status-dot error"></span>Server unreachable';
+    }
+  }
 
-$('printBtn').addEventListener('click', () => window.print());
+  // ── Upload & Preview ───────────────────────────────────────────────
+  const dropzone = $('dropzone');
+  const fileInput = $('fileInput');
+  const previewBox = $('previewBox');
+  const previewImg = $('previewImg');
+  const previewMeta = $('previewMeta');
+  const analyzeBtn = $('analyzeBtn');
+  const browseBtn = $('browseBtn');
+  const changeBtn = $('changeBtn');
+  const removeBtn = $('removeBtn');
 
-function resetUpload() {
-  currentFile = null;
-  fileInput.value = '';
-  previewWrap.hidden = true;
-  dropPrompt.hidden  = false;
-  analyseBtn.disabled = true;
-  hideClientError();
-  hideServerError();
-  showQualityWarnings([]);
-}
+  function handleFile(file) {
+    setError('');
+    if (!file) return;
+    if (!ALLOWED_TYPES.includes(file.type)) {
+      setError('Unsupported file type. Please upload a JPG, JPEG, or PNG image.');
+      return;
+    }
+    if (file.size > MAX_BYTES) {
+      setError('File exceeds the 10 MB limit. Please choose a smaller image.');
+      return;
+    }
 
-// ── Helpers ───────────────────────────────────────────────────
-function setLoading(on) {
-  analyseBtn.disabled = on;
-  analyseBtnText.textContent = on ? 'Analyzing…' : 'Analyze photo';
-  analyseSpinner.hidden = !on;
-}
+    if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+    previewObjectUrl = URL.createObjectURL(file);
+    selectedFile = file;
+    lastResult = null;
 
-function showClientError(msg) {
-  clientError.textContent = msg;
-  clientError.hidden = false;
-}
-function hideClientError() { clientError.hidden = true; }
+    previewImg.src = previewObjectUrl;
+    $('previewFilename').textContent = file.name;
+    $('previewFilesize').textContent = formatBytes(file.size);
 
-function showServerError(msg) {
-  serverErrorMsg.textContent = msg;
-  serverError.hidden = false;
-}
-function hideServerError() { serverError.hidden = true; }
+    dropzone.style.display = 'none';
+    previewBox.classList.add('visible');
+    previewMeta.classList.add('visible');
+    browseBtn.style.display = 'none';
+    changeBtn.style.display = 'inline-flex';
+    removeBtn.style.display = 'inline-flex';
+    analyzeBtn.disabled = false;
+
+    renderQualityWarnings('qualityWarningsUpload', []);
+    renderQualityWarnings('qualityWarningsResult', []);
+    setResultState('idle');
+  }
+
+  function resetUpload() {
+    if (previewObjectUrl) {
+      URL.revokeObjectURL(previewObjectUrl);
+      previewObjectUrl = null;
+    }
+    selectedFile = null;
+    lastResult = null;
+    fileInput.value = '';
+    previewImg.src = '';
+
+    dropzone.style.display = 'flex';
+    previewBox.classList.remove('visible');
+    previewMeta.classList.remove('visible');
+    browseBtn.style.display = 'inline-flex';
+    changeBtn.style.display = 'none';
+    removeBtn.style.display = 'none';
+    analyzeBtn.disabled = true;
+
+    setError('');
+    renderQualityWarnings('qualityWarningsUpload', []);
+    renderQualityWarnings('qualityWarningsResult', []);
+    setResultState('idle');
+  }
+
+  dropzone.addEventListener('click', () => fileInput.click());
+  dropzone.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      fileInput.click();
+    }
+  });
+  browseBtn.addEventListener('click', () => fileInput.click());
+  changeBtn.addEventListener('click', () => fileInput.click());
+  removeBtn.addEventListener('click', resetUpload);
+  $('analyzeAnotherBtn').addEventListener('click', () => {
+    resetUpload();
+    $('analyze').scrollIntoView({ behavior: 'smooth' });
+  });
+
+  ['dragenter', 'dragover'].forEach((evt) => {
+    dropzone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      dropzone.classList.add('dragover');
+    });
+  });
+  ['dragleave', 'drop'].forEach((evt) => {
+    dropzone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+    });
+  });
+  dropzone.addEventListener('drop', (e) => {
+    const file = e.dataTransfer && e.dataTransfer.files ? e.dataTransfer.files[0] : null;
+    handleFile(file);
+  });
+  fileInput.addEventListener('change', () => {
+    handleFile(fileInput.files ? fileInput.files[0] : null);
+  });
+
+  // ── Prediction Request (POST /predict) ─────────────────────────────
+  analyzeBtn.addEventListener('click', async () => {
+    if (!selectedFile) return;
+    setError('');
+    renderQualityWarnings('qualityWarningsUpload', []);
+    renderQualityWarnings('qualityWarningsResult', []);
+    setResultState('loading');
+    analyzeBtn.disabled = true;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 35000);
+
+    try {
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+
+      const res = await fetch('/predict', {
+        method: 'POST',
+        body: formData,
+        signal: controller.signal,
+      });
+
+      let data;
+      try {
+        data = await res.json();
+      } catch {
+        throw new Error('The server returned an unexpected response.');
+      }
+
+      if (!res.ok || data.success === false) {
+        throw new Error(data.error || data.message || 'Unable to analyze this image.');
+      }
+
+      displayResult(data);
+    } catch (err) {
+      setResultState('idle');
+      if (err.name === 'AbortError') {
+        setError('Request timed out while waiting for the server. Please try again.');
+      } else if (err instanceof TypeError) {
+        setError('Could not reach the Flask server. Confirm the server is running and try again.');
+      } else {
+        setError(err.message || 'An error occurred during analysis.');
+      }
+    } finally {
+      clearTimeout(timer);
+      analyzeBtn.disabled = !selectedFile;
+    }
+  });
+
+  // ── Render Result Dashboard ────────────────────────────────────────
+  function renderQualityMetrics(metrics, isValid, warnings) {
+    const badge = $('qualityStatusBadge');
+    const qm = metrics || {};
+    const blurVal = qm.blur_score != null ? Number(qm.blur_score).toFixed(1) : '—';
+    const brightVal = qm.mean_brightness != null ? Number(qm.mean_brightness).toFixed(2) : '—';
+    const overVal = qm.overexposure_ratio != null ? `${(Number(qm.overexposure_ratio) * 100).toFixed(1)}%` : '—';
+
+    $('qmBlur').textContent = blurVal;
+    $('qmBrightness').textContent = brightVal;
+    $('qmOverexp').textContent = overVal;
+
+    const hasWarnings = Array.isArray(warnings) && warnings.length > 0;
+    if (isValid === false || hasWarnings) {
+      badge.className = 'badge neutral';
+      badge.textContent = hasWarnings ? `${warnings.length} Notice${warnings.length > 1 ? 's' : ''}` : 'Review';
+    } else {
+      badge.className = 'badge negative';
+      badge.textContent = 'Good';
+    }
+  }
+
+  function displayResult(d) {
+    const modelName = formatModelName(d.model || serverActiveModel);
+    const warnings = Array.isArray(d.quality_warnings) ? d.quality_warnings : [];
+    renderQualityWarnings('qualityWarningsUpload', warnings);
+    renderQualityWarnings('qualityWarningsResult', warnings);
+    renderQualityMetrics(d.quality_metrics, d.quality_is_valid, warnings);
+
+    const card = $('verdictCard');
+    const badge = $('resultBadge');
+    const heading = $('resultHeading');
+    const advice = $('resultAdvice');
+    const modelTag = $('resultModelTag');
+    const stats = $('resultStats');
+    const probBlock = $('probBlock');
+    const gradcamSec = $('gradcamSection');
+
+    modelTag.textContent = modelName;
+
+    // Handle out-of-domain / not-analysable images from domain gate
+    if (d.analysable === false || d.verdict === 'not_analysable') {
+      card.className = 'verdict-card neutral';
+      badge.className = 'badge neutral';
+      badge.textContent = 'Not Analysable';
+      heading.textContent = 'Image outside skin-lesion domain';
+      advice.textContent = d.message || 'This image does not appear to be a close-up dermoscopic skin lesion photograph. No cancer-class prediction or Grad-CAM overlay was generated.';
+      stats.style.display = 'none';
+      probBlock.style.display = 'none';
+      gradcamSec.style.display = 'none';
+
+      lastResult = {
+        analysable: false,
+        verdictText: heading.textContent,
+        adviceText: advice.textContent,
+        modelName,
+        warnings,
+        qualityMetrics: d.quality_metrics || null,
+      };
+      setResultState('result');
+      return;
+    }
+
+    const cancerProb = Number(d.cancer_probability != null ? d.cancer_probability : 0);
+    const nonCancerProb = Math.max(0, Math.min(1, 1 - cancerProb));
+    const isPositive = d.verdict === 'affected' || Boolean(d.cancer_detected);
+    const confidence = Number(d.confidence != null ? d.confidence : (isPositive ? cancerProb : nonCancerProb));
+    const riskRaw = String(d.risk_level || (cancerProb >= 0.6 ? 'high' : cancerProb >= 0.3 ? 'medium' : 'low')).toLowerCase();
+
+    const verdictText = isPositive ? 'Cancer-class prediction' : 'Non-cancer-class prediction';
+    const adviceText = isPositive
+      ? 'Experimental model output: the model assigned this image to its cancer class (mel, bcc, or akiec). This is not a medical diagnosis. Please have this lesion evaluated by a qualified dermatologist.'
+      : 'Experimental model output: the model assigned this image to its non-cancer class (nv, bkl, vasc, or df). This does not rule out skin cancer. Consult a dermatologist about any lesion that concerns you or changes.';
+
+    card.className = `verdict-card ${isPositive ? 'positive' : 'negative'}`;
+    badge.className = `badge ${isPositive ? 'positive' : 'negative'}`;
+    badge.textContent = verdictText;
+    heading.textContent = verdictText;
+    advice.textContent = adviceText;
+
+    stats.style.display = 'grid';
+    $('statConfidence').textContent = `${(confidence * 100).toFixed(1)}%`;
+    $('statCancerProb').textContent = `${(cancerProb * 100).toFixed(1)}%`;
+    const riskEl = $('statRisk');
+    riskEl.textContent = riskRaw.charAt(0).toUpperCase() + riskRaw.slice(1);
+    riskEl.className = `stat-value risk-${riskRaw}`;
+    $('statModel').textContent = (d.model || serverActiveModel) === 'mobilenetv2' ? 'MobileNetV2' : 'ConvNeXt-Tiny';
+
+    probBlock.style.display = 'block';
+    $('probCancerText').textContent = `${(cancerProb * 100).toFixed(1)}%`;
+    $('probNonCancerText').textContent = `${(nonCancerProb * 100).toFixed(1)}%`;
+    requestAnimationFrame(() => {
+      $('probCancerBar').style.width = `${(cancerProb * 100).toFixed(1)}%`;
+      $('probNonCancerBar').style.width = `${(nonCancerProb * 100).toFixed(1)}%`;
+    });
+
+    if (d.heatmap) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 224;
+      canvas.height = 224;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(previewImg, 0, 0, 224, 224);
+      $('gradcamOrig').src = canvas.toDataURL('image/png');
+      $('gradcamOverlay').src = `data:image/png;base64,${d.heatmap}`;
+      gradcamSec.style.display = 'block';
+    } else {
+      gradcamSec.style.display = 'none';
+    }
+
+    lastResult = {
+      analysable: true,
+      isPositive,
+      cancerProb,
+      nonCancerProb,
+      confidence,
+      riskRaw,
+      verdictText,
+      adviceText,
+      modelName,
+      heatmap: d.heatmap || null,
+      warnings,
+      qualityMetrics: d.quality_metrics || null,
+    };
+
+    setResultState('result');
+  }
+
+  // ── PDF Report Generation (jsPDF) ──────────────────────────────────
+  $('downloadPdfBtn').addEventListener('click', () => {
+    if (!lastResult) return;
+    if (!window.jspdf || !window.jspdf.jsPDF) {
+      window.print();
+      return;
+    }
+
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    const reportId = `DA-${Date.now().toString().slice(-8)}`;
+    const margin = 15;
+    const pageW = 210;
+    const pageH = 297;
+    const contentW = pageW - margin * 2;
+    const footerLineY = pageH - 30;
+    const contentBottom = footerLineY - 6;
+
+    const drawHeader = (continuation = false) => {
+      if (!continuation) {
+        doc.setFillColor(15, 23, 42);
+        doc.rect(0, 0, pageW, 28, 'F');
+        doc.setTextColor(255, 255, 255);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(19);
+        doc.text('DermaAI', margin, 17);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(9.5);
+        doc.text('Experimental Skin Lesion Analysis Report', pageW - margin, 17, { align: 'right' });
+        return 38;
+      }
+      doc.setFillColor(15, 23, 42);
+      doc.rect(0, 0, pageW, 14, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10.5);
+      doc.text('DermaAI', margin, 9.2);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.text(`Report ID: ${reportId} (continued)`, pageW - margin, 9.2, { align: 'right' });
+      return 24;
+    };
+
+    let y = drawHeader(false);
+
+    const ensureSpace = (neededHeight) => {
+      if (y + neededHeight > contentBottom) {
+        doc.addPage();
+        y = drawHeader(true);
+      }
+    };
+
+    const writeWrappedText = (text, lineHeight = 5.2, fontSize = 10, rgb = [51, 65, 85], style = 'normal') => {
+      doc.setFont('helvetica', style);
+      doc.setFontSize(fontSize);
+      doc.setTextColor(...rgb);
+      const lines = doc.splitTextToSize(String(text || ''), contentW);
+      lines.forEach((line) => {
+        ensureSpace(lineHeight + 1);
+        doc.text(line, margin, y);
+        y += lineHeight;
+      });
+    };
+
+    // Metadata
+    doc.setTextColor(82, 96, 113);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9.5);
+    doc.text(`Report ID: ${reportId}`, margin, y);
+    doc.text(`Generated: ${new Date().toLocaleString()}`, pageW - margin, y, { align: 'right' });
+    doc.text(`Model: ${lastResult.modelName}`, margin, y + 6);
+
+    // Draw uploaded image
+    y += 14;
+    const boxSize = 56;
+    ensureSpace(boxSize + 14);
+    if (previewImg && previewImg.naturalWidth > 0) {
+      const c = document.createElement('canvas');
+      c.width = previewImg.naturalWidth;
+      c.height = previewImg.naturalHeight;
+      c.getContext('2d').drawImage(previewImg, 0, 0);
+      const scale = Math.min(boxSize / previewImg.naturalWidth, boxSize / previewImg.naturalHeight);
+      const w = previewImg.naturalWidth * scale;
+      const h = previewImg.naturalHeight * scale;
+      doc.setDrawColor(220, 227, 236);
+      doc.rect(margin, y, boxSize, boxSize);
+      doc.addImage(c.toDataURL('image/jpeg', 0.88), 'JPEG', margin + (boxSize - w) / 2, y + (boxSize - h) / 2, w, h);
+      doc.setFontSize(8);
+      doc.setTextColor(82, 96, 113);
+      doc.text('Original image', margin + boxSize / 2, y + boxSize + 5, { align: 'center' });
+    }
+
+    // Grad-CAM image (if analysable)
+    if (lastResult.analysable && lastResult.heatmap) {
+      const hx = margin + boxSize + 6;
+      doc.setDrawColor(220, 227, 236);
+      doc.rect(hx, y, boxSize, boxSize);
+      doc.addImage(`data:image/png;base64,${lastResult.heatmap}`, 'PNG', hx, y, boxSize, boxSize);
+      doc.setFontSize(8);
+      doc.setTextColor(82, 96, 113);
+      doc.text('Grad-CAM activation', hx + boxSize / 2, y + boxSize + 5, { align: 'center' });
+    }
+
+    y += boxSize + 16;
+
+    // Verdict summary
+    ensureSpace(28);
+    const accentRgb = !lastResult.analysable
+      ? [154, 52, 18]
+      : lastResult.isPositive
+        ? [180, 35, 24]
+        : [22, 101, 52];
+
+    doc.setFillColor(...accentRgb);
+    doc.roundedRect(margin, y, 52, 8, 2, 2, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    const badgeLabel = !lastResult.analysable
+      ? 'NOT ANALYSABLE'
+      : lastResult.isPositive
+        ? 'CANCER-CLASS'
+        : 'NON-CANCER-CLASS';
+    doc.text(badgeLabel, margin + 26, y + 5.3, { align: 'center' });
+
+    y += 16;
+    doc.setTextColor(15, 23, 42);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(14);
+    doc.text(lastResult.verdictText, margin, y);
+
+    y += 8;
+    writeWrappedText(lastResult.adviceText, 5.2, 10, [51, 65, 85], 'normal');
+    y += 6;
+
+    if (lastResult.analysable) {
+      ensureSpace(44);
+      doc.setDrawColor(220, 227, 236);
+      doc.line(margin, y, pageW - margin, y);
+      y += 9;
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10);
+      doc.setTextColor(15, 23, 42);
+      doc.text('Model Output Summary (Uncalibrated)', margin, y);
+      y += 7;
+
+      const drawBar = (label, val, rgb) => {
+        ensureSpace(13);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(9.5);
+        doc.setTextColor(51, 65, 85);
+        doc.text(label, margin, y);
+        doc.text(`${(val * 100).toFixed(1)}%`, pageW - margin, y, { align: 'right' });
+        doc.setFillColor(238, 242, 246);
+        doc.roundedRect(margin, y + 2, contentW, 4, 1.5, 1.5, 'F');
+        if (val > 0) {
+          doc.setFillColor(...rgb);
+          doc.roundedRect(margin, y + 2, Math.max(contentW * val, 2), 4, 1.5, 1.5, 'F');
+        }
+        y += 12;
+      };
+
+      drawBar('Cancer class (mel, bcc, akiec)', lastResult.cancerProb, [180, 35, 24]);
+      drawBar('Non-cancer class (nv, bkl, vasc, df)', lastResult.nonCancerProb, [22, 101, 52]);
+
+      ensureSpace(10);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.5);
+      doc.setTextColor(15, 23, 42);
+      doc.text(`Model confidence: ${(lastResult.confidence * 100).toFixed(1)}%`, margin, y);
+      doc.text(`Heuristic risk band: ${lastResult.riskRaw.toUpperCase()}`, pageW - margin, y, { align: 'right' });
+      y += 8;
+    }
+
+    if (lastResult.warnings && lastResult.warnings.length) {
+      y += 4;
+      ensureSpace(12);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.5);
+      doc.setTextColor(154, 52, 18);
+      doc.text('Image Quality Notices:', margin, y);
+      y += 6;
+      lastResult.warnings.forEach((w) => {
+        const msg = (w && w.message) ? w.message : String(w);
+        writeWrappedText(`• ${msg}`, 4.8, 9.5, [154, 52, 18], 'normal');
+        y += 1;
+      });
+    }
+
+    // Stamp consistent disclaimer footer on every page
+    const totalPages = doc.getNumberOfPages();
+    for (let p = 1; p <= totalPages; p += 1) {
+      doc.setPage(p);
+      doc.setDrawColor(220, 227, 236);
+      doc.line(margin, footerLineY, pageW - margin, footerLineY);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.2);
+      doc.setTextColor(82, 96, 113);
+      const disc = doc.splitTextToSize(
+        'Disclaimer: This report presents an experimental model prediction from an educational research prototype. It is not a medical diagnosis, cannot confirm or rule out skin cancer, and must not replace examination by a qualified dermatologist. Probabilities are uncalibrated, and Grad-CAM heatmaps are interpretability aids only.',
+        contentW
+      );
+      doc.text(disc, margin, footerLineY + 6);
+      doc.setFontSize(7.8);
+      doc.text(`Page ${p} of ${totalPages}`, pageW - margin, pageH - 8, { align: 'right' });
+    }
+    doc.save(`DermaAI-report-${reportId}.pdf`);
+  });
+
+  // Initial health check
+  checkHealth();
+})();
