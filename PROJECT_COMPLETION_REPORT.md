@@ -1,6 +1,8 @@
-# DermaAI â€” PROJECT COMPLETION REPORT
+# DermaAI — PROJECT COMPLETION REPORT
 
-**Project:** DermaAI â€” AI-Powered Skin Cancer Classification Using MobileNetV2 and ConvNeXt-Tiny  
+> **Historical Snapshot Notice (updated 2026-12-25):** This report reflects the `2026-10-17` snapshot (commit `94b4af0`, `56 passed` pytest / `22 passed` standalone). For the current `HEAD` implementation, post-paper features, deployed vs. exploratory metrics, and separated test records, see [README.md](README.md).
+
+**Project:** DermaAI — AI-Powered Skin Cancer Classification Using MobileNetV2 and ConvNeXt-Tiny
 **Local root:** C:\Users\Manjunath\OneDrive\Desktop\MINI3\skin-cancer-app-simple\skin-cancer-app\  
 **GitHub:** https://github.com/manjunath-2007/DermaAI-Skin-Cancer-Classification.git  
 **Current commit:** 94b4af0b15c1f4dd550580e12dafb87fe3211635  

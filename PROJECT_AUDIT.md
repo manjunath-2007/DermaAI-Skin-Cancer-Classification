@@ -1,4 +1,6 @@
 # DermaAI — PROJECT AUDIT
+> **Historical Snapshot Notice (updated 2026-12-25):** This file captures the pre-cleanup 2025/2026-10 audit state (before `domain.py`, `quality.py`, `tests/`, Vercel/Render config, and quarantine cleanup). For the current architecture, test results, and paper-aligned metrics, see [README.md](README.md) and [DERMAI_UNRESOLVED_ISSUES.md](DERMAI_UNRESOLVED_ISSUES.md).
+
 **Generated:** 2025 (Phase 1 of structured cleanup)  
 **Auditor:** Amazon Q (senior ML/Python engineer review)  
 **Scope:** `skin-cancer-app-simple/skin-cancer-app/`

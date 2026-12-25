@@ -1,5 +1,7 @@
 # PROJECT_CHANGELOG.md
 
+> **Historical Record Notice (updated 2026-12-25):** Entries below record 2026-10-15 milestones (before the `2026-10-20` `domain.py` / EXIF / `torch.autograd.grad` fixes and the `2026-12` frontend redesign, multi-page PDF pagination, Vercel + Cloudflare Quick Tunnel config, and security hardening). See `git log` and [README.md](README.md) for current state.
+
 ## DermaAI - Skin Cancer Detection Project Changelog
 
 ---

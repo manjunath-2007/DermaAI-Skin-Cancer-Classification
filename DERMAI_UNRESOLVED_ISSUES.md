@@ -16,13 +16,13 @@ auditable.
 
 | Severity | Count | IDs |
 |---|---|---|
-| **Critical** | 1 | ISSUE-05 |
+| **Critical** | 0 open (1 resolved: ISSUE-05) | — |
 | **High** | 4 | ISSUE-02, ISSUE-03, ISSUE-04, ISSUE-06 |
 | **Medium** | 6 | ISSUE-07, ISSUE-08, ISSUE-09, ISSUE-10, ISSUE-11, ISSUE-12 |
 | **Low** | 6 | ISSUE-13 … ISSUE-18 |
 | **Medium (new, 2026-10-20)** | 1 | ISSUE-20 |
 | **Low (new, 2026-10-20)** | 1 | ISSUE-21 |
-| **RESOLVED** | 3 | ISSUE-01 (2026-10-20), ISSUE-17 (2026-10-20), ISSUE-22 (2026-10-20) |
+| **RESOLVED** | 4 | ISSUE-01 (2026-10-20), ISSUE-05 (doc updated 2026-12-25), ISSUE-17 (2026-10-20), ISSUE-22 (2026-10-20) |
 
 ---
 
@@ -147,7 +147,19 @@ Two further concerns:
 
 ## ISSUE-05 — The DermaAI research paper source does not exist
 
-**Severity: CRITICAL** · **Status: BLOCKED — SOURCE PAPER MISSING**
+**Severity: CRITICAL (historical)** · **Status: RESOLVED — SOURCE PAPER DOCX NOW PRESENT (updated 2026-12-25)**
+
+> **UPDATE (2026-12-25).** Valid accepted manuscript copies exist outside the app repo in the
+> parent workspace: `ICSACS-614.docx` (`1,253.7 KB`, modified `2026-12-14`, matching the accepted
+> author order: Manjunath J Khatwate, Renuka Sagar, Kavyasree K, Asha Jyothi Panchala [1–4:
+> AIML, BITM], and Chidananda H [5: CSE, BITM]; note that a file named `ICSACS-614(9).docx` is
+> not stored locally in this workspace). By contrast, the duplicate DOCX committed inside the
+> repository — `DermaAI_Research_Paper_Revised.FINAL(1)_corrected_step6.docx` (`903,650` bytes,
+> modified `2026-10-20`) — is **corrupted / fails XML parsing**
+> (`xml.etree.ElementTree.ParseError: mismatched tag: line 2, column 80364`) and must **not** be
+> described or relied upon as a verified archival copy. The earlier draft
+> `docs/paper/DermaAI_ICSACS_2026_Camera_Ready_Final.docx` (`2026-11-25`) also has an outdated
+> author ordering. The original 2026-10-20 finding below is retained strictly as historical context.
 
 No `.docx` / `.doc` DermaAI paper exists in the project root, `MINI3`, `research/`, or the
 backup folders. The PDFs present in `MINI3` are:
@@ -178,6 +190,11 @@ layout, figures, tables, equations, captions, references, and the medical discla
 ---
 
 ## ISSUE-06 — Grad-CAM lesion localization is not established
+
+> **UPDATE (2026-12-25).** The ConvNeXt-Tiny `register_full_backward_hook` warning was
+> eliminated when `inference.py` switched to `torch.autograd.grad` (see ISSUE-22). The
+> MobileNetV2 corner-activation warning on `cancer-melanoma.jpg` remains active, and Grad-CAM
+> lesion localisation remains unverified.
 
 **Severity: HIGH** · **Status: OPEN / DOCUMENTED**
 
@@ -354,6 +371,11 @@ phase — doing so requires moving or hiding the checkpoints, which the audit ru
 ---
 
 ## ISSUE-17 — Browser-based PDF download is not verified
+
+> **UPDATE (2026-12-25).** Automated Node.js unit tests in `tests/test_pdf_report.py` (`11/11`
+> passed on 2026-12-20) now exercise the redesigned `static/js/app.js` multi-page jsPDF
+> generator. Interactive real-browser verification of the redesigned frontend PDF download
+> remains pending (Chrome remote debugging unavailable in recent automated checks).
 
 **Severity: LOW** · **Status: RESOLVED — VERIFIED 2026-10-20**
 

@@ -1,5 +1,7 @@
 # DERMAI — Final Verification Report
 
+> **Historical Snapshot Notice (updated 2026-12-25):** This report records the `2026-10-20` verification at commit `b38ed89` (the snapshot cited by `ICSACS-614`, when `pytest` had `56` tests and `stage2_epoch13.pt` was active before `ISSUE-01` was resolved). Preserved verbatim as historical evidence; see [README.md](README.md) for current status.
+
 **Project:** DermaAI — AI-Powered Skin Cancer Classification (MobileNetV2 + ConvNeXt-Tiny)
 **Project root:** `C:\Users\Manjunath\OneDrive\Desktop\MINI3\skin-cancer-app-simple\skin-cancer-app`
 **Verification date:** 2026-10-20
