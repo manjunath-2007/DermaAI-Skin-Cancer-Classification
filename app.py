@@ -1,7 +1,10 @@
 import os
 import io
+import time
 import base64
 import logging
+import threading
+from collections import defaultdict, deque
 
 os.environ["TF_ENABLE_ONEDNN_OPTS"] = "0"
 os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"
@@ -27,6 +30,40 @@ app.config["MAX_CONTENT_LENGTH"] = config.MAX_BATCH_FILE_SIZE
 model_tf = None  # MobileNetV2 (TensorFlow)
 model_pt = None  # ConvNeXt-Tiny (PyTorch)
 active_model = config.DEFAULT_MODEL  # "convnext_tiny" or "mobilenetv2"
+model_load_status = "initializing"  # "initializing" | "ready" | "missing_checkpoint" | "failed"
+model_load_error = None  # sanitized public-safe summary
+
+# Lightweight per-IP sliding-window rate limiter (single-instance Cloud Run)
+_rate_lock = threading.Lock()
+_rate_hits: dict[str, deque[float]] = defaultdict(deque)
+
+
+def _client_ip() -> str:
+    forwarded = request.headers.get("X-Forwarded-For", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.remote_addr or "unknown"
+
+
+def _check_rate_limit():
+    """Return a 429 JSON response when a client exceeds the inference rate limit."""
+    if not config.RATE_LIMIT_ENABLED or app.config.get("TESTING"):
+        return None
+    now = time.monotonic()
+    window = 60.0
+    limit = config.RATE_LIMIT_PREDICT_PER_MIN
+    ip = _client_ip()
+    with _rate_lock:
+        hits = _rate_hits[ip]
+        while hits and (now - hits[0]) >= window:
+            hits.popleft()
+        if len(hits) >= limit:
+            return jsonify(
+                success=False,
+                error="Rate limit exceeded. Please wait a moment and try again.",
+            ), 429
+        hits.append(now)
+    return None
 
 # ──────────────────────────────────────────────────────────────────────
 # Model loading
@@ -34,49 +71,136 @@ active_model = config.DEFAULT_MODEL  # "convnext_tiny" or "mobilenetv2"
 
 def load_mobilenet_model():
     """Load MobileNetV2 Keras model."""
-    global model_tf
+    global model_tf, model_load_status, model_load_error
     if model_tf is not None:
         return model_tf
 
     if not os.path.exists(config.MOBILENET_PATH):
-        log.error("MobileNetV2 model file not found: %s", config.MOBILENET_PATH)
+        log.error("MobileNetV2 model checkpoint is missing.")
+        if active_model == "mobilenetv2":
+            model_load_status = "missing_checkpoint"
+            model_load_error = "Configured model checkpoint is missing on the server."
         return None
 
     try:
+        log.info("Model loading started: MobileNetV2 (TensorFlow/Keras)")
         import tensorflow as tf
         model_tf = tf.keras.models.load_model(config.MOBILENET_PATH)
-        log.info("MobileNetV2 loaded. input=%s output=%s", model_tf.input_shape, model_tf.output_shape)
+        log.info("Model successfully loaded: MobileNetV2 input=%s output=%s device=cpu",
+                 model_tf.input_shape, model_tf.output_shape)
+        if active_model == "mobilenetv2":
+            model_load_status = "ready"
+            model_load_error = None
         return model_tf
     except Exception as exc:
-        log.error("MobileNetV2 load failed: %s", exc)
+        log.error("MobileNetV2 initialization failed: %s", exc)
+        if active_model == "mobilenetv2":
+            model_load_status = "failed"
+            model_load_error = "Model initialization failed on the server."
         return None
 
 
 def load_convnext_model():
     """Load ConvNeXt-Tiny PyTorch model via inference module."""
-    global model_pt
+    global model_pt, model_load_status, model_load_error
     if model_pt is not None:
         return model_pt
 
+    has_primary = os.path.exists(config.CONVNEXT_CKPT)
+    has_fallback = os.path.exists(config.CONVNEXT_BEST)
+    if not has_primary and not has_fallback:
+        log.error("ConvNeXt-Tiny model checkpoint is missing.")
+        if active_model == "convnext_tiny":
+            model_load_status = "missing_checkpoint"
+            model_load_error = "Configured model checkpoint is missing on the server."
+        return None
+
     try:
+        log.info("Model loading started: ConvNeXt-Tiny (PyTorch)")
         import inference
         model_pt = inference.load_convnext_model()
-        log.info("ConvNeXt-Tiny loaded on %s", inference.get_device())
+        device = inference.get_device()
+        log.info("Model successfully loaded: ConvNeXt-Tiny device=%s", device)
+        if active_model == "convnext_tiny":
+            model_load_status = "ready"
+            model_load_error = None
         return model_pt
+    except FileNotFoundError:
+        log.error("ConvNeXt-Tiny model checkpoint is missing.")
+        if active_model == "convnext_tiny":
+            model_load_status = "missing_checkpoint"
+            model_load_error = "Configured model checkpoint is missing on the server."
+        return None
     except Exception as exc:
-        log.error("ConvNeXt-Tiny load failed: %s", exc)
+        log.error("ConvNeXt-Tiny initialization failed: %s", exc)
+        if active_model == "convnext_tiny":
+            model_load_status = "failed"
+            model_load_error = "Model initialization failed on the server."
         return None
 
 
 def load_active_model():
     """Load the currently active model based on config."""
+    global model_load_status, model_load_error
+    log.info("Loading active model: %s", active_model)
     if active_model == "convnext_tiny":
         return load_convnext_model()
     elif active_model == "mobilenetv2":
         return load_mobilenet_model()
     else:
-        log.error("Unknown model: %s", active_model)
+        log.error("Unknown active model configured: %s", active_model)
+        model_load_status = "failed"
+        model_load_error = "Unsupported model configuration on server."
         return None
+
+
+def _readiness_snapshot() -> dict:
+    """Compute structured server + model + domain-reference readiness without leaking paths."""
+    if active_model == "convnext_tiny":
+        try:
+            import inference
+            loaded = inference.is_model_loaded() and model_pt is not None
+        except Exception:
+            loaded = False
+        has_ckpt = os.path.exists(config.CONVNEXT_CKPT) or os.path.exists(config.CONVNEXT_BEST)
+    elif active_model == "mobilenetv2":
+        loaded = model_tf is not None
+        has_ckpt = os.path.exists(config.MOBILENET_PATH)
+    else:
+        loaded = False
+        has_ckpt = False
+
+    domain_required = bool(config.DOMAIN_GATE_ENABLED and active_model == "convnext_tiny")
+    domain_ready = domain.is_available() if config.DOMAIN_GATE_ENABLED else True
+
+    if loaded and (not domain_required or domain_ready):
+        status = "ready"
+        ready = True
+        error = None
+    elif not has_ckpt:
+        status = "missing_checkpoint"
+        ready = False
+        error = "Model checkpoint is missing on the server."
+    elif not loaded:
+        status = model_load_status if model_load_status in ("initializing", "failed", "missing_checkpoint") else "failed"
+        ready = False
+        error = model_load_error or "Model is not yet loaded on the server."
+    else:
+        status = "domain_unavailable"
+        ready = False
+        error = "Required input-domain reference is unavailable on the server."
+
+    payload = {
+        "ready": ready,
+        "status": "ready" if ready else "not_ready",
+        "active_model": active_model,
+        "model_loaded": loaded,
+        "model_status": status,
+        "domain_reference_ready": domain_ready,
+    }
+    if error:
+        payload["error"] = error
+    return payload
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -294,24 +418,35 @@ def index():
 
 @app.route("/health")
 def health():
+    snap = _readiness_snapshot()
     info = {
         "status": "ok",
         "active_model": active_model,
-        "model_loaded": False,
+        "model_loaded": snap["model_loaded"],
+        "model_status": snap["model_status"],
+        "domain_reference_ready": snap["domain_reference_ready"],
     }
-    if active_model == "convnext_tiny":
+    if active_model == "convnext_tiny" and snap["model_loaded"]:
         import inference
-        info["model_loaded"] = inference.is_model_loaded()
-        if info["model_loaded"]:
-            info.update(inference.get_model_info())
-    elif active_model == "mobilenetv2":
-        info["model_loaded"] = model_tf is not None
+        info.update(inference.get_model_info())
     return jsonify(info)
+
+
+@app.route("/ready")
+def ready():
+    """Readiness probe distinguishing process liveness from full model readiness."""
+    snap = _readiness_snapshot()
+    code = 200 if snap["ready"] else 503
+    return jsonify(snap), code
 
 
 @app.route("/predict", methods=["POST"])
 def predict():
     """Single image prediction endpoint."""
+    limited = _check_rate_limit()
+    if limited is not None:
+        return limited
+
     model = load_active_model()
     if model is None:
         return jsonify(success=False, error="Model not loaded on server."), 503
@@ -380,6 +515,10 @@ def predict():
 @app.route("/predict_batch", methods=["POST"])
 def predict_batch():
     """Batch prediction endpoint (up to MAX_BATCH_SIZE images)."""
+    limited = _check_rate_limit()
+    if limited is not None:
+        return limited
+
     model = load_active_model()
     if model is None:
         return jsonify(success=False, error="Model not loaded on server."), 503
@@ -400,7 +539,8 @@ def predict_batch():
         if not allowed(file.filename):
             return jsonify(success=False, error=f"Invalid file type: {file.filename}. Only JPG/JPEG/PNG accepted."), 400
 
-        raw = file.read()
+        remaining = config.MAX_BATCH_FILE_SIZE - total_size
+        raw = file.read(remaining + 1)
         total_size += len(raw)
         if total_size > config.MAX_BATCH_FILE_SIZE:
             return jsonify(success=False, error=f"Total batch size exceeds {config.MAX_BATCH_FILE_SIZE // (1024*1024)} MB limit."), 413
@@ -477,7 +617,15 @@ def too_large(_):
 # Startup
 # ──────────────────────────────────────────────────────────────────────
 
+log.info("DermaAI application starting (active_model=%s, debug=%s)", active_model, config.FLASK_DEBUG)
 load_active_model()
+_startup_ready = _readiness_snapshot()
+if _startup_ready["ready"]:
+    log.info("Required assets verified — server ready (active_model=%s, domain_reference_ready=%s)",
+             active_model, _startup_ready["domain_reference_ready"])
+else:
+    log.warning("Server started in NOT_READY state: status=%s error=%s",
+                _startup_ready["model_status"], _startup_ready.get("error"))
 
 if __name__ == "__main__":
     host = config.FLASK_HOST

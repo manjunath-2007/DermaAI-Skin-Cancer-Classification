@@ -6,9 +6,9 @@ A Flask-based dermoscopic image-classification research prototype benchmarking *
 - **Live Frontend Demo (Vercel):** https://derma-ai-skin-cancer-classification.vercel.app/
 - **Authoritative Paper Reference:** *DermaAI: Lesion-Level Benchmarking of Pretrained CNNs for Cancer versus Non-Cancer Skin Lesion Classification with Grad-CAM Explanations* (`ICSACS-614`; authors: Manjunath J Khatwate, Renuka Sagar, Kavyasree K, Asha Jyothi Panchala [AIML, BITM], and Chidananda H [CSE, BITM]. Accepted submission cited as `ICSACS-614(9).docx`; workspace copy verified at `ICSACS-614.docx`).
 
-> **Hosting Notice:** Vercel hosts the static frontend only. The Flask inference backend currently runs on the author's **laptop exposed via a temporary Cloudflare Quick Tunnel** and is **not** permanently hosted or production-grade infrastructure. Live predictions work only while the laptop server and tunnel are active.
+> **Hosting Notice:** Vercel hosts the static frontend only. The Flask inference backend is containerized for permanent, laptop-free deployment on **Google Cloud Run** (`asia-south1`, 1 vCPU, 2 GiB RAM, scale-to-zero) — see [CLOUD_DEPLOYMENT_GUIDE.md](CLOUD_DEPLOYMENT_GUIDE.md). *(Until Cloud Run is deployed and `DERMAAI_API_BASE_URL` is updated in Vercel, live analysis remains unavailable when the owner's laptop/tunnel is off.)*
 
-> **Medical & Privacy Disclaimer:** DermaAI is an educational and experimental research prototype — **not** a medical device, not FDA-cleared/CE-marked, and not clinically validated. Its outputs cannot confirm or rule out skin cancer and must never replace examination by a qualified dermatologist. In the live demonstration, uploaded images are transmitted over HTTPS through Cloudflare Quick Tunnel to the laptop-hosted Flask backend for in-memory processing and are not intentionally saved to disk by the application; however, tunnel and hosting platform logs or retention policies may still apply.
+> **Medical & Privacy Disclaimer:** DermaAI is an educational and experimental research prototype — **not** a medical device, not FDA-cleared/CE-marked, and not clinically validated. Its outputs cannot confirm or rule out skin cancer and must never replace examination by a qualified dermatologist. Uploaded images are transmitted over HTTPS to the hosted Flask backend for in-memory processing and are not intentionally saved to disk by the application; however, hosting platform logs and retention policies may still apply.
 
 ---
 
@@ -129,8 +129,8 @@ python app.py
 ## 8. Deployment Architecture
 
 - **Frontend (Static Frontend Hosting on Vercel):** `vercel.json` runs `node scripts/build_vercel_frontend.mjs`, compiling `templates/index.html` + `static/` into `vercel-dist/` (zero Jinja syntax) and generating `api-config.js` from `DERMAAI_API_BASE_URL`.
-- **Backend (Current Temporary Demo):** Local laptop running `python app.py`, exposed via a temporary **Cloudflare Quick Tunnel**.
-- **Render Blueprint Files (`render.yaml`, `requirements-render.txt`, `scripts/download_model.py`):** Configured for CPU-only PyTorch wheels and GitHub Releases checkpoint download. Note: measured CPU RSS peaks at **~1.12 GB** with both PyTorch + TensorFlow loaded (`779 MB` with ConvNeXt-Tiny alone), exceeding Render Free's **512 MB RAM** limit; permanent hosting requires ≥2 GB RAM (or a free high-RAM container host such as Hugging Face Spaces Docker CPU Basic, 16 GB RAM).
+- **Backend (Google Cloud Run Deployment Target):** Containerized via `Dockerfile`, `.dockerignore`, `requirements-cloudrun.txt`, and `scripts/download_model.py` (`asia-south1`, 1 vCPU, 2 GiB RAM, `min=0`, `max=1`, `concurrency=1`, `timeout=300s`). See [CLOUD_DEPLOYMENT_GUIDE.md](CLOUD_DEPLOYMENT_GUIDE.md) for exact `gcloud` commands, budget alerts, rollback, and Vercel cutover.
+- **Render Blueprint Files (`render.yaml`, `requirements-render.txt`):** Kept for reference; note measured CPU RSS peaks at **~1.12 GB** with both PyTorch + TensorFlow loaded (`779 MB` with ConvNeXt-Tiny alone), exceeding Render Free's **512 MB RAM** limit.
 
 ## 9. API Reference
 

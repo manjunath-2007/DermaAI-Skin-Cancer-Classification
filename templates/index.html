@@ -120,14 +120,15 @@
         </div>
 
         <div class="workspace-bar">
-          <div>
+          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;">
             Active model:
             <span class="model-pill" id="activeModelPill">
               <span class="status-dot{% if model_ready %} ready{% endif %}" id="modelStatusDot"></span>
-              <span id="activeModelText">{% if active_model == 'mobilenetv2' %}MobileNetV2 (Keras){% else %}ConvNeXt-Tiny (PyTorch){% endif %}</span>
+              <span id="activeModelText">{% if model_ready %}{% if active_model == 'mobilenetv2' %}MobileNetV2 (Keras){% else %}ConvNeXt-Tiny (PyTorch){% endif %}{% else %}Checking backend…{% endif %}</span>
             </span>
+            <button type="button" class="btn btn-sm" id="retryHealthBtn" style="display:none;">Retry Connection</button>
           </div>
-          <div>Temporary demo: images are sent via Cloudflare Tunnel to a laptop-hosted Flask backend, processed in memory, and not intentionally saved (platform logs may apply).</div>
+          <div>Images are sent over HTTPS to the cloud-hosted Flask backend, processed in memory, and not intentionally saved by the app (platform log/retention policies may apply).</div>
         </div>
 
         <div class="workspace">
@@ -757,7 +758,7 @@
               DermaAI integrates a Flask web server with PyTorch and TensorFlow/Keras inference pipelines, automated image-quality screening, input-domain validation, Grad-CAM explainability, and client-side PDF report generation via jsPDF.
             </p>
             <p style="margin-top:12px;">
-              This public demonstration connects the Vercel static frontend to a <strong>temporary laptop-hosted Flask backend via Cloudflare Quick Tunnel</strong>. It is intended for research and educational demonstrations rather than permanent clinical or production hosting. Uploaded images are transmitted over HTTPS, processed in memory by the application, and not intentionally saved to disk by DermaAI; however, tunnel and hosting platform logs or retention policies may still apply.
+              DermaAI is architected as a decoupled web application: a static frontend on Vercel communicating over HTTPS with a standalone, CPU-capable Flask inference backend (prepared for Google Cloud Run with scale-to-zero). Uploaded images are processed in memory and not intentionally saved to disk by the application; however, hosting platform logs and retention policies may still apply.
             </p>
           </div>
           <div class="info-card" style="background:var(--warn-bg);border-color:var(--warn-border);">

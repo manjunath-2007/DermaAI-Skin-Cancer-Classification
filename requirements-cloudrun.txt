@@ -1,0 +1,14 @@
+# Google Cloud Run CPU-only production dependencies for DermaAI Flask backend.
+# Uses CPU-only PyTorch wheels to keep container size and RAM usage lean.
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+flask==3.1.3
+flask-cors==6.0.5
+gunicorn>=23.0.0
+tensorflow==2.20.0
+torch>=2.5.0
+torchvision>=0.20.0
+numpy==2.4.6
+pillow==11.1.0
+opencv-python-headless==4.11.0.86
+scipy==1.15.3

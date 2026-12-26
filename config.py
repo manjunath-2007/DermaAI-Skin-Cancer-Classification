@@ -13,7 +13,7 @@ RESULTS_DIR = os.path.join(BASE_DIR, "results", "convnext_tiny")
 # Model selection
 # ──────────────────────────────────────────────────────────────────────
 # Options: "convnext_tiny" (PyTorch, recommended) or "mobilenetv2" (TF/Keras)
-DEFAULT_MODEL = "convnext_tiny"
+DEFAULT_MODEL = os.environ.get("DERMA_ACTIVE_MODEL", "convnext_tiny").strip().lower() or "convnext_tiny"
 
 # ──────────────────────────────────────────────────────────────────────
 # ConvNeXt-Tiny (PyTorch) settings
@@ -71,8 +71,12 @@ LABEL_MAP = {
 # Flask settings
 # ──────────────────────────────────────────────────────────────────────
 FLASK_HOST = os.environ.get("DERMA_HOST", "0.0.0.0")
-FLASK_PORT = int(os.environ.get("DERMA_PORT", "5000"))
+FLASK_PORT = int(os.environ.get("PORT", os.environ.get("DERMA_PORT", "5000")))
 FLASK_DEBUG = os.environ.get("DERMA_DEBUG", "false").lower() == "true"
+
+# Lightweight per-IP sliding-window rate limiting on inference endpoints
+RATE_LIMIT_ENABLED = os.environ.get("RATE_LIMIT_ENABLED", "true").lower() == "true"
+RATE_LIMIT_PREDICT_PER_MIN = max(1, int(os.environ.get("RATE_LIMIT_PREDICT_PER_MIN", "60")))
 
 # Comma-separated list of allowed browser origins for CORS (e.g. Vercel frontend).
 # Defaults strictly to the production Vercel origin and local dev origins.
@@ -168,8 +172,7 @@ ENABLE_GRADCAM_BATCH = False        # skip for batch (performance)
 DISCLAIMER = (
     "This tool is an experimental research and educational prototype, not a medical diagnosis. "
     "Always consult a qualified dermatologist for any skin concern. "
-    "In the live demonstration, uploaded images are transmitted over HTTPS to a temporary "
-    "laptop-hosted Flask backend via Cloudflare Quick Tunnel for in-memory processing and are "
-    "not intentionally saved by the application, though tunnel/hosting platform logs and "
-    "retention policies may still apply."
+    "Uploaded images are transmitted over HTTPS to the cloud-hosted Flask backend for in-memory "
+    "processing and are not intentionally saved by the application, though hosting platform logs "
+    "and retention policies may still apply."
 )

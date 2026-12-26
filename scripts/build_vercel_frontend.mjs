@@ -46,8 +46,8 @@ function renderStaticHtml(raw) {
     'status-dot'
   );
   html = html.replace(
-    /\{%\s*if\s+active_model\s*==\s*'mobilenetv2'\s*%\}MobileNetV2 \(Keras\)\{%\s*else\s*%\}ConvNeXt-Tiny \(PyTorch\)\{%\s*endif\s*%\}/g,
-    'Checking backend…'
+    /<span id="activeModelText">[^\n]*<\/span>/,
+    '<span id="activeModelText">Checking backend…</span>'
   );
 
   // Inject api-config.js right before static/js/app.js so window.DERMAAI_API_BASE_URL is defined first

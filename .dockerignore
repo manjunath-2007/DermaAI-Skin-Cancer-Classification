@@ -1,0 +1,57 @@
+# Version control & IDE metadata
+.git
+.gitignore
+.kilo
+.qodo
+.vscode
+.idea
+
+# Python caches & virtual environments
+__pycache__
+*.py[cod]
+.pytest_cache
+venv
+.venv
+env
+
+# Tests, fixtures & build outputs
+tests
+test-images
+test_regression.py
+vercel-dist
+node_modules
+
+# Research notebooks, manuscripts & historical docs
+research
+docs
+*.md
+*.docx
+*.pdf
+*.txt
+*.log
+*.bak*
+*.zip
+_backup_*
+_frontend_backup_*
+_quarantine
+
+# Training / experiment outputs & large non-production checkpoints
+dermai_exp
+tools
+debug_gradcam
+gradcam_investigation
+gradcam_outputs_new
+visualizations
+results/experiments
+results/convnext_tiny/checkpoints
+results/convnext_tiny/*.pt
+results/convnext_tiny/*.png
+results/convnext_tiny/*.csv
+results/convnext_tiny/*.npy
+!results/convnext_tiny/domain_reference.npy
+!results/convnext_tiny/domain_reference_meta.json
+
+# Secrets & local env files
+.env
+.env.*
+!.env.example

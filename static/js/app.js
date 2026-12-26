@@ -17,6 +17,10 @@
   let lastResult = null;
   let previewObjectUrl = null;
   let serverActiveModel = 'convnext_tiny';
+  let isAnalyzing = false;
+  let healthRetryTimer = null;
+  const HEALTH_RETRY_DELAYS_MS = [3000, 6000, 10000];
+  const PREDICT_TIMEOUT_MS = 120000; // Allow Cloud Run scale-to-zero cold starts
 
   // ── Navigation & Mobile Menu ───────────────────────────────────────
   const navToggle = $('navToggle');
@@ -118,31 +122,108 @@
     $('stateResult').classList.toggle('visible', state === 'result');
   }
 
-  // ── Live Health Check (GET /health) ────────────────────────────────
-  async function checkHealth() {
-    try {
-      const res = await fetch(apiUrl('/health'));
-      if (!res.ok) throw new Error('Health check unavailable');
-      const data = await res.json();
-      serverActiveModel = data.active_model || 'convnext_tiny';
-      const label = formatModelName(serverActiveModel);
-      const ready = Boolean(data.model_loaded);
-      const dot = $('modelStatusDot');
-      const text = $('activeModelText');
-      const hero = $('heroServerStatus');
-      if (dot) dot.className = `status-dot ${ready ? 'ready' : 'error'}`;
-      if (text) text.textContent = ready ? label : `${label} (not loaded)`;
-      if (hero) {
-        hero.innerHTML = `<span class="status-dot ${ready ? 'ready' : 'error'}"></span>${ready ? 'Model ready' : 'Model offline'}`;
-      }
-    } catch {
-      const dot = $('modelStatusDot');
-      const text = $('activeModelText');
-      const hero = $('heroServerStatus');
-      if (dot) dot.className = 'status-dot error';
-      if (text) text.textContent = 'Demo backend offline';
-      if (hero) hero.innerHTML = '<span class="status-dot error"></span>Backend offline';
+  // ── Live Readiness Check (GET /health + GET /ready with cold-start retry) ──
+  function setConnectionStatus(dotClass, pillText, heroText, showRetry = false) {
+    const dot = $('modelStatusDot');
+    const text = $('activeModelText');
+    const hero = $('heroServerStatus');
+    const retryBtn = $('retryHealthBtn');
+    if (dot) dot.className = `status-dot${dotClass ? ' ' + dotClass : ''}`;
+    if (text) text.textContent = pillText;
+    if (hero) {
+      hero.textContent = '';
+      const heroDot = document.createElement('span');
+      heroDot.className = `status-dot${dotClass ? ' ' + dotClass : ''}`;
+      hero.appendChild(heroDot);
+      hero.appendChild(document.createTextNode(heroText));
     }
+    if (retryBtn) retryBtn.style.display = showRetry ? 'inline-flex' : 'none';
+  }
+
+  async function fetchJsonWithTimeout(url, timeoutMs) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, { signal: controller.signal });
+      const data = await res.json().catch(() => ({}));
+      return { res, data };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function checkHealth(attempt = 0) {
+    if (healthRetryTimer) {
+      clearTimeout(healthRetryTimer);
+      healthRetryTimer = null;
+    }
+    setConnectionStatus(
+      '',
+      attempt === 0 ? 'Checking backend…' : 'Waking up backend…',
+      attempt === 0 ? 'Checking backend…' : 'Waking up…',
+      false
+    );
+
+    try {
+      // Check /ready first so "Model ready" only shows when model + required assets are verified.
+      const readyRes = await fetchJsonWithTimeout(apiUrl('/ready'), 12000);
+      if (readyRes.data && readyRes.data.active_model) {
+        serverActiveModel = readyRes.data.active_model;
+      }
+      const label = formatModelName(serverActiveModel);
+
+      if (readyRes.res.ok && readyRes.data.ready === true) {
+        setConnectionStatus('ready', `${label} · Model ready`, 'Model ready', false);
+        return true;
+      }
+
+      const modelStatus = readyRes.data.model_status || 'initializing';
+      if (modelStatus === 'initializing') {
+        setConnectionStatus('', 'Model initializing…', 'Initializing…', false);
+        if (attempt < HEALTH_RETRY_DELAYS_MS.length) {
+          healthRetryTimer = setTimeout(() => checkHealth(attempt + 1), HEALTH_RETRY_DELAYS_MS[attempt]);
+        } else {
+          setConnectionStatus('error', 'Backend connected · Model initializing', 'Initializing…', true);
+        }
+        return false;
+      }
+
+      if (readyRes.res.status === 404) {
+        // Backwards compatibility with older backend builds exposing /health only.
+        const healthRes = await fetchJsonWithTimeout(apiUrl('/health'), 12000);
+        if (healthRes.data && healthRes.data.active_model) {
+          serverActiveModel = healthRes.data.active_model;
+        }
+        const hLabel = formatModelName(serverActiveModel);
+        if (healthRes.res.ok && Boolean(healthRes.data.model_loaded)) {
+          setConnectionStatus('ready', `${hLabel} · Model ready`, 'Model ready', false);
+          return true;
+        }
+        setConnectionStatus('error', 'Backend connected · Model unavailable', 'Model unavailable', true);
+        return false;
+      }
+
+      const unavailableLabel = modelStatus === 'missing_checkpoint'
+        ? 'Backend connected · Model missing'
+        : modelStatus === 'domain_unavailable'
+          ? 'Backend connected · Domain ref. missing'
+          : 'Backend connected · Model unavailable';
+      setConnectionStatus('error', unavailableLabel, 'Model unavailable', true);
+      return false;
+    } catch {
+      if (attempt < HEALTH_RETRY_DELAYS_MS.length) {
+        setConnectionStatus('', 'Waking up backend…', 'Waking up…', false);
+        healthRetryTimer = setTimeout(() => checkHealth(attempt + 1), HEALTH_RETRY_DELAYS_MS[attempt]);
+        return false;
+      }
+      setConnectionStatus('error', 'Backend temporarily unavailable', 'Backend unavailable', true);
+      return false;
+    }
+  }
+
+  const retryHealthBtn = $('retryHealthBtn');
+  if (retryHealthBtn) {
+    retryHealthBtn.addEventListener('click', () => checkHealth(0));
   }
 
   // ── Upload & Preview ───────────────────────────────────────────────
@@ -252,7 +333,8 @@
 
   // ── Prediction Request (POST /predict) ─────────────────────────────
   analyzeBtn.addEventListener('click', async () => {
-    if (!selectedFile) return;
+    if (!selectedFile || isAnalyzing) return;
+    isAnalyzing = true;
     setError('');
     renderQualityWarnings('qualityWarningsUpload', []);
     renderQualityWarnings('qualityWarningsResult', []);
@@ -260,7 +342,7 @@
     analyzeBtn.disabled = true;
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 35000);
+    const timer = setTimeout(() => controller.abort(), PREDICT_TIMEOUT_MS);
 
     try {
       const formData = new FormData();
@@ -276,25 +358,35 @@
       try {
         data = await res.json();
       } catch {
-        throw new Error('The server returned an unexpected response.');
+        throw new Error('Backend temporarily unavailable. Please try again in a moment.');
       }
 
+      if (res.status === 429) {
+        throw new Error(data.error || 'Too many requests. Please wait a moment and retry.');
+      }
+      if (res.status === 503) {
+        setConnectionStatus('error', 'Backend connected · Model unavailable', 'Model unavailable', true);
+        throw new Error(data.error || 'Model is initializing or unavailable. Please retry shortly.');
+      }
       if (!res.ok || data.success === false) {
-        throw new Error(data.error || data.message || 'Unable to analyze this image.');
+        throw new Error(data.error || data.message || 'Analysis failed. Please try another image.');
       }
 
+      setConnectionStatus('ready', `${formatModelName(serverActiveModel)} · Model ready`, 'Model ready', false);
       displayResult(data);
     } catch (err) {
       setResultState('idle');
       if (err.name === 'AbortError') {
-        setError('Request timed out while waiting for the backend. Please try again.');
+        setError('Request timed out while waking or running the backend. Please retry.');
       } else if (err instanceof TypeError) {
-        setError('Could not reach the DermaAI backend. The temporary demo tunnel or Flask server may be offline.');
+        setConnectionStatus('error', 'Backend temporarily unavailable', 'Backend unavailable', true);
+        setError('Backend temporarily unavailable. Please wait a moment and click Retry Connection.');
       } else {
-        setError(err.message || 'An error occurred during analysis.');
+        setError(err.message || 'Analysis failed.');
       }
     } finally {
       clearTimeout(timer);
+      isAnalyzing = false;
       analyzeBtn.disabled = !selectedFile;
     }
   });
