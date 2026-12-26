@@ -28,6 +28,7 @@ docs
 *.docx
 *.pdf
 *.txt
+!requirements-cloudrun.txt
 *.log
 *.bak*
 *.zip
