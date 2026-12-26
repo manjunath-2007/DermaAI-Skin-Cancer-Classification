@@ -6,7 +6,7 @@ A Flask-based dermoscopic image-classification research prototype benchmarking *
 - **Live Frontend Demo (Vercel):** https://derma-ai-skin-cancer-classification.vercel.app/
 - **Authoritative Paper Reference:** *DermaAI: Lesion-Level Benchmarking of Pretrained CNNs for Cancer versus Non-Cancer Skin Lesion Classification with Grad-CAM Explanations* (`ICSACS-614`; authors: Manjunath J Khatwate, Renuka Sagar, Kavyasree K, Asha Jyothi Panchala [AIML, BITM], and Chidananda H [CSE, BITM]. Accepted submission cited as `ICSACS-614(9).docx`; workspace copy verified at `ICSACS-614.docx`).
 
-> **Hosting Notice:** Vercel hosts the static frontend only. The Flask inference backend is containerized for permanent, laptop-free deployment on **Google Cloud Run** (`asia-south1`, 1 vCPU, 2 GiB RAM, scale-to-zero) — see [CLOUD_DEPLOYMENT_GUIDE.md](CLOUD_DEPLOYMENT_GUIDE.md). *(Until Cloud Run is deployed and `DERMAAI_API_BASE_URL` is updated in Vercel, live analysis remains unavailable when the owner's laptop/tunnel is off.)*
+> **Hosting Notice:** Vercel hosts the static frontend only. The Flask inference backend is containerized for permanent, laptop-free deployment on **Google Cloud Run** (`us-central1`, Always Free Tier 1 region, 1 vCPU, 2 GiB RAM, scale-to-zero) or any Docker host (e.g. Hugging Face Spaces Docker `CPU Basic` with `PORT=7860`) — see [CLOUD_DEPLOYMENT_GUIDE.md](CLOUD_DEPLOYMENT_GUIDE.md). *(Until the backend is deployed and `DERMAAI_API_BASE_URL` is updated in Vercel, live analysis remains unavailable when the owner's laptop/tunnel is off.)*
 
 > **Medical & Privacy Disclaimer:** DermaAI is an educational and experimental research prototype — **not** a medical device, not FDA-cleared/CE-marked, and not clinically validated. Its outputs cannot confirm or rule out skin cancer and must never replace examination by a qualified dermatologist. Uploaded images are transmitted over HTTPS to the hosted Flask backend for in-memory processing and are not intentionally saved to disk by the application; however, hosting platform logs and retention policies may still apply.
 
@@ -129,7 +129,7 @@ python app.py
 ## 8. Deployment Architecture
 
 - **Frontend (Static Frontend Hosting on Vercel):** `vercel.json` runs `node scripts/build_vercel_frontend.mjs`, compiling `templates/index.html` + `static/` into `vercel-dist/` (zero Jinja syntax) and generating `api-config.js` from `DERMAAI_API_BASE_URL`.
-- **Backend (Google Cloud Run Deployment Target):** Containerized via `Dockerfile`, `.dockerignore`, `requirements-cloudrun.txt`, and `scripts/download_model.py` (`asia-south1`, 1 vCPU, 2 GiB RAM, `min=0`, `max=1`, `concurrency=1`, `timeout=300s`). See [CLOUD_DEPLOYMENT_GUIDE.md](CLOUD_DEPLOYMENT_GUIDE.md) for exact `gcloud` commands, budget alerts, rollback, and Vercel cutover.
+- **Backend (Google Cloud Run Deployment Target):** Containerized via `Dockerfile`, `.dockerignore`, `requirements-cloudrun.txt`, and `scripts/download_model.py` (`us-central1`, 1 vCPU, 2 GiB RAM, `min=0`, `max=1`, `concurrency=1`, `timeout=300s`). See [CLOUD_DEPLOYMENT_GUIDE.md](CLOUD_DEPLOYMENT_GUIDE.md) for exact `gcloud` commands, free-tier comparison, budget alerts, rollback, and Vercel cutover.
 - **Render Blueprint Files (`render.yaml`, `requirements-render.txt`):** Kept for reference; note measured CPU RSS peaks at **~1.12 GB** with both PyTorch + TensorFlow loaded (`779 MB` with ConvNeXt-Tiny alone), exceeding Render Free's **512 MB RAM** limit.
 
 ## 9. API Reference

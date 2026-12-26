@@ -1,6 +1,18 @@
-# DermaAI Cloud Deployment Guide (Google Cloud Run + Vercel)
+# DermaAI Cloud Deployment Guide (Free-Tier Analysis, Cloud Run & Vercel)
 
 Deploy DermaAI permanently so anyone can open the website from a phone, tablet, or computer and run experimental skin-lesion analysis **without your laptop, VS Code, ngrok, or Cloudflare Quick Tunnel**.
+
+## Hosting Options Comparison (Verified Against DermaAI's ~1.12 GB Peak CPU RAM)
+
+| Platform | RAM | Cost / Billing Card | Fits DermaAI (ConvNeXt + MobileNetV2)? | Key Caveat |
+|---|---|---|---|---|
+| **Google Cloud Run — Always Free (`us-central1`)** | Configure `2 GiB` (`1 vCPU`) | **$0 within monthly quota** (180,000 vCPU-s, 360,000 GiB-s, 2M req/mo) — **requires billing account/card** | **YES** (`2 GiB` easily fits `1.12 GB` peak) | Free tier applies to **Tier 1 US regions (`us-central1`, `us-east1`, `us-west1`)** — **NOT** `asia-south1` (Mumbai) |
+| **Google Cloud Starter Tier (no billing)** | Managed fixed caps (not 2 GiB custom Docker) | $0, no card | **NO / NOT SUPPORTED** for custom 2 GiB PyTorch + TensorFlow Docker services | Intended for lightweight AI Studio prototypes, not custom ML containers |
+| **Hugging Face Spaces — Docker (`CPU Basic`)** | **16 GB** (`2 vCPU`) | Free hardware (note: new compute/Docker Space creation may depend on account tier / HF PRO) | **YES** (set `PORT=7860` & `app_port: 7860`) | Sleeps after 48h inactivity; cold start on wake |
+| **Render Free Web Service** | 512 MB | $0, no card | **NO — OOM crash** (`779 MB` after `import app`, `1.12 GB` peak) | Cannot hold PyTorch + TensorFlow |
+| **Oracle Cloud Always Free (ARM VM)** | Up to 24 GB | $0 — requires card verification | **YES** | Manual VM + HTTPS reverse proxy setup |
+
+> **Important recommendation:** If you want **permanent, serverless, scale-to-zero Cloud Run at $0**, deploy to **`us-central1`** (not `asia-south1`) so your 2 GiB container stays inside the Always Free pool (~180,000 active seconds/month). If you strictly cannot attach any card, check whether your **Hugging Face** account allows creating a free `CPU Basic` Docker Space (`PORT=7860`) using this exact same `Dockerfile`.
 
 ---
 
@@ -9,7 +21,7 @@ Deploy DermaAI permanently so anyone can open the website from a phone, tablet, 
 ```mermaid
 flowchart LR
     U["Public Browser\n(Phone / Desktop)"] --> V["Vercel Static Frontend\n(vercel-dist/)"]
-    V -->|"HTTPS GET /health, /ready\nPOST /predict, /predict_batch"| CR["Google Cloud Run\nasia-south1 (Mumbai)\n1 vCPU · 2 GiB · min=0 max=1"]
+    V -->|"HTTPS GET /health, /ready\nPOST /predict, /predict_batch"| CR["Google Cloud Run\nus-central1 (Always Free Tier 1)\n1 vCPU · 2 GiB · min=0 max=1"]
     CR --> G["Gunicorn (1 worker, 2 threads, 300s timeout)"]
     G --> F["Flask App (app.py)\nCORS + Rate Limit + Security Headers"]
     F --> Q["quality.py (OpenCV)"]
@@ -43,7 +55,9 @@ gcloud projects list
 # Optional: create a dedicated project
 # gcloud projects create dermai-prod --name="DermaAI"
 gcloud config set project YOUR_PROJECT_ID
-gcloud config set run/region asia-south1
+# Use us-central1 (Tier 1 US region) to qualify for Cloud Run's Always Free monthly pool.
+# (asia-south1 Mumbai is NOT included in the Always Free tier.)
+gcloud config set run/region us-central1
 ```
 
 Link a billing account in the Google Cloud Console: **Billing → Link a billing account**.
@@ -68,7 +82,7 @@ Run from inside `skin-cancer-app-simple/skin-cancer-app/` (where `Dockerfile` li
 ```powershell
 gcloud run deploy dermai-backend `
   --source . `
-  --region asia-south1 `
+  --region us-central1 `
   --platform managed `
   --allow-unauthenticated `
   --cpu 1 `
@@ -178,10 +192,10 @@ Push your changes to GitHub, then re-run the `gcloud run deploy dermai-backend -
 
 ```powershell
 # Stream recent backend logs
-gcloud run services logs read dermai-backend --region asia-south1 --limit 100
+gcloud run services logs read dermai-backend --region us-central1 --limit 100
 
 # Inspect service configuration & latest revision status
-gcloud run services describe dermai-backend --region asia-south1
+gcloud run services describe dermai-backend --region us-central1
 ```
 
 Look for startup lines:
@@ -195,11 +209,11 @@ Look for startup lines:
 
 ```powershell
 # List revisions
-gcloud run revisions list --service dermai-backend --region asia-south1
+gcloud run revisions list --service dermai-backend --region us-central1
 
 # Route 100% of traffic back to a previous healthy revision
 gcloud run services update-traffic dermai-backend `
-  --region asia-south1 `
+  --region us-central1 `
   --to-revisions PREVIOUS_REVISION_NAME=100
 ```
 

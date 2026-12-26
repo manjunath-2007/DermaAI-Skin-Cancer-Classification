@@ -1,4 +1,6 @@
-# Production Dockerfile for DermaAI Flask backend on Google Cloud Run (CPU-only)
+# Production Dockerfile for DermaAI Flask backend (CPU-only)
+# Works on Google Cloud Run (PORT=8080), Hugging Face Spaces Docker (PORT=7860),
+# or any standard Docker host without code changes.
 FROM python:3.13-slim
 
 ARG CONVNEXT_MODEL_URL=https://github.com/manjunath-2007/DermaAI-Skin-Cancer-Classification/releases/download/v1.0.0-icsacs2026/convnext_tiny_best.pt
@@ -23,10 +25,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-# Install Python dependencies first for better Docker layer caching
-COPY requirements-cloudrun.txt .
+# Install CPU-only PyTorch/torchvision strictly from PyTorch's CPU wheel index
+# (avoids --extra-index-url accidentally pulling multi-GB CUDA wheels from PyPI)
 RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir -r requirements-cloudrun.txt
+    && pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch torchvision
+
+# Install remaining pinned production dependencies (layer-cached independently)
+COPY requirements-cloudrun.txt .
+RUN pip install --no-cache-dir -r requirements-cloudrun.txt
 
 # Copy production application code and required runtime assets only
 COPY app.py config.py domain.py inference.py quality.py ./
@@ -48,6 +54,9 @@ RUN useradd --create-home --shell /usr/sbin/nologin appuser \
 USER appuser
 
 EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+    CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ.get('PORT', '8080') + '/ready', timeout=8)"
 
 # Single worker avoids duplicating the ConvNeXt-Tiny model in RAM.
 CMD ["sh", "-c", "exec gunicorn app:app --bind 0.0.0.0:${PORT:-8080} --workers 1 --threads 2 --timeout 300 --graceful-timeout 30 --access-logfile - --error-logfile -"]

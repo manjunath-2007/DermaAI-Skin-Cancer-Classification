@@ -202,5 +202,8 @@ def test_docker_and_cloudrun_artifacts_present():
     assert "PORT:-8080" in dockerfile
     assert "USER appuser" in dockerfile
     assert "!results/convnext_tiny/domain_reference.npy" in dockerignore
-    assert "https://download.pytorch.org/whl/cpu" in reqs
+    assert "!model/threshold.txt" in dockerignore
+    assert "--index-url https://download.pytorch.org/whl/cpu torch torchvision" in dockerfile
+    assert "HEALTHCHECK" in dockerfile
+    assert "--extra-index-url" not in reqs
     assert "gunicorn" in reqs
