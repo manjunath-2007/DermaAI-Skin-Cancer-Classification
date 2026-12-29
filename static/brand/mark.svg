@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill-rule="evenodd">
+  <title>DermaAI</title>
+  <style>@media (prefers-color-scheme:dark){.top{fill:#edfafa}.base{fill:#65dfbf}}</style>
+  <path class="top" fill="#06383e" d="M2 44V5Q2 0 7 0H30C48 0 61 13 62 30C44 30 40 40 21 40Q11 40 2 44ZM39 12a7.5 7.5 0 1 0 0 15 7.5 7.5 0 1 0 0-15Z"/>
+  <path class="base" fill="#008778" d="M2 50Q11 46 21 46C40 46 44 36 62 36C60 52 47 64 30 64H7Q2 64 2 59Z"/>
+</svg>

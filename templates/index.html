@@ -3,43 +3,38 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>DermaAI — Skin Cancer Detection with Deep Learning</title>
-  <meta name="description" content="An AI-powered dermatology research platform for skin lesion classification with interpretable visual explanations using Grad-CAM.">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <meta name="theme-color" content="#06383e">
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='brand/mark.svg') }}">
+  <title>DermaAI | Skin lesion analysis for research</title>
+  <meta name="description" content="Explore how two image classifiers perform on HAM10000 and use Grad-CAM to see which areas of a dermoscopic image influenced a prediction. For research only.">
+  <link rel="preload" href="{{ url_for('static', filename='fonts/dm-sans.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
 </head>
 <body>
+  <a class="skip-link" href="#analyze">Skip to image analysis</a>
 
   <!-- Header & Navigation -->
   <header class="site-header">
     <div class="container header-inner">
       <a href="#home" class="brand" aria-label="DermaAI Home">
-        <span class="brand-mark" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/>
-            <path d="M9 12h6M12 9v6"/>
-          </svg>
-        </span>
-        DermaAI
+        <img class="brand-logo" src="{{ url_for('static', filename='brand/dermaai.svg') }}" width="1780" height="408" alt="DermaAI">
       </a>
 
       <nav aria-label="Primary navigation">
         <ul class="nav-links" id="navLinks">
-          <li><a href="#home" class="active">Home</a></li>
-          <li><a href="#analyze">Analyze</a></li>
-          <li><a href="#methodology">Methodology</a></li>
+          <li><a href="#analyze">Image analysis</a></li>
+          <li><a href="#methodology">How it works</a></li>
           <li><a href="#performance">Performance</a></li>
           <li><a href="#dataset">Dataset</a></li>
           <li><a href="#research">Research</a></li>
-          <li><a href="#about">About</a></li>
         </ul>
       </nav>
 
       <div class="header-actions">
-        <a href="#analyze" class="btn btn-primary btn-sm">Analyze Skin Lesion</a>
+        <a class="source-link" href="https://github.com/manjunath-2007/DermaAI-Skin-Cancer-Classification" target="_blank" rel="noopener noreferrer">GitHub
+          <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 16 16 4M5 4h11v11"/></svg>
+        </a>
         <button type="button" class="nav-toggle" id="navToggle" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="mobileNav">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <path d="M4 6h16M4 12h16M4 18h16"/>
@@ -52,92 +47,87 @@
   <nav class="mobile-nav" id="mobileNav" aria-label="Mobile navigation">
     <ul>
       <li><a href="#home">Home</a></li>
-      <li><a href="#analyze">Analyze</a></li>
-      <li><a href="#methodology">Methodology</a></li>
+      <li><a href="#analyze">Image analysis</a></li>
+      <li><a href="#methodology">How it works</a></li>
       <li><a href="#performance">Performance</a></li>
       <li><a href="#dataset">Dataset</a></li>
       <li><a href="#research">Research</a></li>
       <li><a href="#about">About</a></li>
     </ul>
-    <a href="#analyze" class="btn btn-primary" style="width:100%;">Analyze Skin Lesion</a>
   </nav>
 
   <main>
     <!-- Hero Section -->
-    <section class="hero" id="home">
+    <section class="hero" id="home" aria-labelledby="intro">
       <div class="container hero-grid">
-        <div>
-          <span class="hero-badge">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-              <circle cx="12" cy="12" r="9"/>
-              <path d="M12 8v4l2.5 2.5"/>
-            </svg>
-            Dermatology Research Prototype &middot; HAM10000
-          </span>
-          <h1 class="hero-title">Skin Cancer Detection with Deep Learning</h1>
-          <p class="hero-desc">
-            An AI-powered dermatology research platform for skin lesion classification with interpretable visual explanations using Grad-CAM.
-          </p>
+        <div class="hero-copy">
+          <div class="discipline">Dermoscopy research</div>
+          <h1 id="intro">Skin lesion<br>analysis<span>.</span></h1>
+          <p>Classify a dermoscopic image and use a heatmap to see which areas influenced the model.</p>
           <div class="hero-actions">
-            <a href="#analyze" class="btn btn-primary btn-lg">Analyze Skin Lesion</a>
-            <a href="#research" class="btn btn-lg">Explore Research</a>
+            <a href="#analyze" class="btn btn-primary">Analyze an image
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+            </a>
+            <a href="#performance" class="method-link" id="compareLink">Compare models
+              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><path d="M4 16 16 4M5 4h11v11"/></svg>
+            </a>
           </div>
-          <div class="hero-meta">
-            <div>
-              <div class="hero-meta-value">10,015</div>
-              <div class="hero-meta-label">HAM10000 images (7,470 lesions)</div>
-            </div>
-            <div>
-              <div class="hero-meta-value">2 Models</div>
-              <div class="hero-meta-label">ConvNeXt-Tiny &amp; MobileNetV2</div>
-            </div>
-            <div>
-              <div class="hero-meta-value">Grad-CAM</div>
-              <div class="hero-meta-label">Visual activation overlays</div>
-            </div>
-          </div>
+          <small>For research only. This tool cannot diagnose skin cancer.</small>
         </div>
-
-        <figure class="hero-figure">
-          <img src="{{ url_for('static', filename='img/hero-dermatoscopy.jpg') }}" alt="Dermatologist examining a patient's skin lesion using a handheld dermatoscope in a clinical setting" width="800" height="600" decoding="async">
-          <figcaption>
-            <span>Clinical dermoscopic examination workflow</span>
-            <span id="heroServerStatus"><span class="status-dot{% if model_ready %} ready{% endif %}"></span>{% if model_ready %}Server ready{% else %}Checking server…{% endif %}</span>
-          </figcaption>
+        <figure class="portrait">
+          <img src="{{ url_for('static', filename='img/freckles.jpg') }}" alt="Sunlight on a freckled cheek" width="1600" height="2398" fetchpriority="high">
+          <div class="lens" aria-hidden="true"></div>
+          <span class="lens-hint" id="lensHint">Drag the lens or use the arrow keys</span>
+          <button type="button" class="zoom" aria-label="Magnify photo" aria-describedby="lensHint" aria-pressed="false" hidden>
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+              <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M6.5 10h7"/><path class="plus" d="M10 6.5v7"/>
+            </svg>
+            <span class="zoom-label">Magnify photo</span>
+          </button>
         </figure>
       </div>
     </section>
 
-    <!-- Image Analysis Workspace -->
-    <section class="section section-subtle" id="analyze">
-      <div class="container">
-        <div class="section-header">
-          <span class="section-eyebrow">Image Analysis Workspace</span>
-          <h2 class="section-title">Analyze a Dermoscopic Skin Lesion Image</h2>
-          <p class="section-desc">
-            Upload a JPG, JPEG, or PNG image to run live inference against the Flask backend with quality screening, input-domain validation, and side-by-side Grad-CAM activation mapping.
-          </p>
-        </div>
+    <dialog id="study" aria-labelledby="studyTitle">
+      <form method="dialog">
+        <button type="submit" aria-label="Close comparison" class="close-study" autofocus>
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 4l12 12M16 4 4 16"/></svg>
+        </button>
+      </form>
+      <h2 id="studyTitle">Compare models</h2>
+      <p>Archived HAM10000 results for both models.</p>
+      <label for="sample">Evaluation set</label>
+      <select id="sample">
+        <option value="panelTest">Test · 1,505 images</option>
+        <option value="panelVal">Validation · 1,500 images</option>
+      </select>
+      <div id="comparison" aria-live="polite"></div>
+      <p>Higher sensitivity means fewer missed cancer-class images. Higher specificity means fewer false alarms.</p>
+      <a href="#performance" class="btn btn-primary" id="showFull">View full evaluation</a>
+    </dialog>
 
+    <!-- Analysis workspace -->
+    <section class="section" id="analyze" aria-labelledby="workspaceTitle">
+      <div class="container">
         <div class="workspace-bar">
-          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;">
-            Active model:
-            <span class="model-pill" id="activeModelPill">
-              <span class="status-dot{% if model_ready %} ready{% endif %}" id="modelStatusDot"></span>
+          <h2 id="workspaceTitle" class="section-title">Analysis workspace</h2>
+          <div class="connection" role="status">
+            <span id="activeModelPill">
+              <span id="modelStatusDot" class="status-dot"></span>
               <span id="activeModelText">{% if model_ready %}{% if active_model == 'mobilenetv2' %}MobileNetV2 (Keras){% else %}ConvNeXt-Tiny (PyTorch){% endif %}{% else %}Checking backend…{% endif %}</span>
             </span>
-            <button type="button" class="btn btn-sm" id="retryHealthBtn" style="display:none;">Retry Connection</button>
+            <button type="button" class="btn btn-sm" id="retryHealthBtn" style="display:none;">Retry connection</button>
           </div>
-          <div>Images are sent over HTTPS to the cloud-hosted Flask backend, processed in memory, and not intentionally saved by the app (platform log/retention policies may apply).</div>
         </div>
 
+        <p class="connection-note" id="connectionNote" role="status" hidden></p>
         <div class="workspace">
           <!-- LEFT: Upload -->
           <div class="ws-pane">
             <div class="ws-pane-header">
               <div>
-                <h3 class="ws-pane-title">1. Upload Image</h3>
-                <p class="ws-pane-sub">JPG, JPEG, or PNG &middot; Maximum file size 10 MB</p>
+                <h3 class="ws-pane-title">Upload an image</h3>
+                <p class="ws-pane-sub">JPG or PNG up to 10 MB</p>
               </div>
             </div>
 
@@ -148,8 +138,8 @@
                   <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>
                 </svg>
               </span>
-              <strong>Drag and drop a lesion image here</strong>
-              <span>or click to browse from your computer</span>
+              <strong>Drop a dermoscopic image here</strong>
+              <span>or <u>choose a file</u> from your device</span>
             </div>
 
             <input type="file" id="fileInput" accept="image/jpeg,image/png" hidden>
@@ -166,43 +156,56 @@
             <div class="alert-box alert-warn" id="qualityWarningsUpload" role="status" aria-live="polite"></div>
 
             <div class="ws-actions">
-              <button type="button" class="btn btn-primary" id="analyzeBtn" disabled>Analyze Skin Lesion</button>
-              <button type="button" class="btn" id="browseBtn">Browse Image</button>
-              <button type="button" class="btn" id="changeBtn" style="display:none;">Change Image</button>
-              <button type="button" class="btn" id="removeBtn" style="display:none;">Remove Image</button>
+              <button type="button" class="btn btn-primary" id="analyzeBtn" disabled>Analyze image</button>
+              <button type="button" class="btn" id="browseBtn">Browse files</button>
+              <button type="button" class="btn" id="changeBtn" style="display:none;">Change</button>
+              <button type="button" class="btn" id="removeBtn" style="display:none;">Remove</button>
             </div>
 
             <div class="upload-note">
-              <strong>Recommended image capture:</strong> Use clear, evenly lit, close-up dermoscopic or lesion photos centered on a single spot. Avoid heavy glare, motion blur, or non-lesion scenes.
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3"/></svg>
+              <span id="privacyText">Remove identifying details. When you run the analysis, the server processes your image in memory. Hosting providers may retain logs.</span>
             </div>
+            <details class="guide">
+              <summary>What makes a good input image?</summary>
+              <ul>
+                <li>Use one dermoscopic image with a single lesion in focus.</li>
+                <li>Center the lesion and keep its edges visible.</li>
+                <li>Avoid glare, deep shadows and blur. A face portrait like the cover photo is unsuitable.</li>
+              </ul>
+            </details>
           </div>
 
           <!-- RIGHT: Results -->
           <div class="ws-pane" aria-live="polite">
             <div class="ws-pane-header">
               <div>
-                <h3 class="ws-pane-title">2. Analysis Results</h3>
-                <p class="ws-pane-sub">Generated live from the DermaAI backend</p>
+                <h3 class="ws-pane-title">Results</h3>
+                <p class="ws-pane-sub">Classification and visual explanation</p>
               </div>
             </div>
 
             <!-- Idle -->
             <div class="state-idle" id="stateIdle">
-              <span class="state-idle-icon" aria-hidden="true">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                  <rect x="3" y="3" width="18" height="18" rx="3"/>
-                  <path d="M8 14l2.5-2.5L13 14l3-4 2 4"/>
-                </svg>
-              </span>
-              <h4>Awaiting image analysis</h4>
-              <p>Upload a skin lesion image and select <strong>Analyze Skin Lesion</strong> to view the classification result, probability scores, quality checks, and Grad-CAM overlay.</p>
+              <svg class="empty-visual" viewBox="0 0 136 98" fill="none" aria-hidden="true" stroke-linecap="round" stroke-width="1.8">
+                <rect x="23" y="19" width="74" height="56" rx="7" transform="rotate(-11 60 47)" fill="#bde8dd" stroke="#63aa9e"/>
+                <rect x="36" y="23" width="74" height="56" rx="7" fill="white" stroke="#277770"/>
+                <path d="M48 42v-7h8m33 0h8v7M48 60v7h8" stroke="#68b4a7"/>
+                <path d="M57 53c-4-9 8-15 14-12 6 2 10 1 12 9s-6 13-14 12c-7 0-9-3-12-9Z" fill="#c8ede4"/>
+                <circle cx="91" cy="62" r="19" fill="#e2f7f2" fill-opacity=".82" stroke="#084d50" stroke-width="3"/>
+                <path d="m105 76 13 13" stroke="#084d50" stroke-width="6"/>
+                <circle cx="88" cy="59" r="4" fill="#008778"/>
+                <circle cx="95" cy="66" r="2.3" fill="#008778"/>
+              </svg>
+              <h4>Ready for an image</h4>
+              <p>Run the analysis to see the model scores, quality checks and a Grad-CAM heatmap.</p>
             </div>
 
             <!-- Loading -->
             <div class="state-loading" id="stateLoading">
               <div class="spinner" aria-hidden="true"></div>
-              <h4>Running model inference…</h4>
-              <p>Performing image-quality screening, input-domain validation, binary classification, and Grad-CAM generation.</p>
+              <h4>Analyzing your image…</h4>
+              <p>DermaAI checks the image before generating a classification and heatmap.</p>
             </div>
 
             <!-- Result Dashboard -->
@@ -225,11 +228,11 @@
                   <div class="stat-value" id="statConfidence">—</div>
                 </div>
                 <div class="stat-box">
-                  <div class="stat-label">Cancer Prob.</div>
+                  <div class="stat-label">Cancer score</div>
                   <div class="stat-value" id="statCancerProb">—</div>
                 </div>
                 <div class="stat-box">
-                  <div class="stat-label">Risk Band</div>
+                  <div class="stat-label">Score band</div>
                   <div class="stat-value" id="statRisk">—</div>
                 </div>
                 <div class="stat-box">
@@ -255,28 +258,37 @@
                   <div class="prob-track"><div class="prob-fill negative" id="probNonCancerBar"></div></div>
                 </div>
                 <p class="prob-note">
-                  Raw uncalibrated model probabilities. Heuristic risk bands (low &lt; 0.30, medium &ge; 0.30, high &ge; 0.60) are independent of the classification threshold and are not clinical risk estimates.
+                  These scores are uncalibrated. Score bands (low &lt; 0.30, medium &ge; 0.30, high &ge; 0.60) are independent of the classification threshold and are not clinical risk estimates.
                 </p>
               </div>
 
-              <!-- Grad-CAM side-by-side -->
+              <!-- Both views use the same two images from the model response. -->
               <div class="gradcam-section" id="gradcamSection">
                 <div class="gradcam-header">
-                  <h4>Visual Explanation (Grad-CAM)</h4>
+                  <h4>Grad-CAM heatmap</h4>
                   <span class="gradcam-legend">
                     Low <span class="legend-bar" aria-hidden="true"></span> High
                   </span>
                 </div>
-                <div class="gradcam-grid">
+                <div class="view-actions">
+                  <button class="btn btn-sm" id="compareScan" type="button" aria-pressed="false">Compare with slider</button>
+                </div>
+                <div class="gradcam-grid" id="scanPair">
                   <figure class="gradcam-card">
                     <img id="gradcamOrig" alt="Uploaded lesion image resized to 224 by 224">
-                    <figcaption>Original Image</figcaption>
+                    <figcaption>Original</figcaption>
                   </figure>
                   <figure class="gradcam-card">
                     <img id="gradcamOverlay" alt="Grad-CAM activation heatmap overlay">
-                    <figcaption>Grad-CAM Explanation</figcaption>
+                    <figcaption>Grad-CAM</figcaption>
                   </figure>
                 </div>
+                <label class="blend-control" id="blendControl" hidden>
+                  <span>Original</span>
+                  <input type="range" id="blend" min="0" max="100" value="50" aria-label="Percentage of the original image visible">
+                  <span>Heatmap</span>
+                </label>
+                <p class="prob-note">The heatmap shows model activation. It does not mark a lesion boundary.</p>
               </div>
 
               <!-- Quality metrics -->
@@ -297,8 +309,8 @@
               </p>
 
               <div class="ws-actions" style="margin-top:0;">
-                <button type="button" class="btn btn-primary" id="downloadPdfBtn">Download PDF Report</button>
-                <button type="button" class="btn" id="analyzeAnotherBtn">Analyze Another Image</button>
+                <button type="button" class="btn btn-primary" id="downloadPdfBtn">Download PDF</button>
+                <button type="button" class="btn" id="analyzeAnotherBtn">Analyze another image</button>
               </div>
             </div>
           </div>
@@ -307,13 +319,12 @@
     </section>
 
     <!-- Methodology Section -->
-    <section class="section" id="methodology">
+    <section class="section section-subtle" id="methodology">
       <div class="container">
         <div class="section-header">
-          <span class="section-eyebrow">Methodology</span>
-          <h2 class="section-title">End-to-End Inference &amp; Explainability Pipeline</h2>
+          <h2 class="section-title">How the analysis works</h2>
           <p class="section-desc">
-            Every uploaded image moves through a deterministic, in-memory pipeline combining image-quality screening, input-domain validation, deep-learning classification, and Grad-CAM activation mapping.
+            Follow an image through the default ConvNeXt-Tiny model, from the first quality check to the final heatmap.
           </p>
         </div>
 
@@ -350,7 +361,9 @@
           </div>
         </div>
 
-        <div class="cards-3">
+        <details class="specifications">
+          <summary>Model specifications and quality checks</summary>
+          <div class="cards-3">
           <article class="info-card">
             <h3>ConvNeXt-Tiny (Primary)</h3>
             <p>Default deployed PyTorch model trained in two stages on the lesion-disjoint HAM10000 split with ImageNet normalisation built into the graph.</p>
@@ -386,18 +399,18 @@
               <li><span>Heatmap</span><strong>224 &times; 224 JET blend</strong></li>
             </ul>
           </article>
-        </div>
+          </div>
+        </details>
       </div>
     </section>
 
     <!-- Model Performance Section -->
-    <section class="section section-subtle" id="performance">
+    <section class="section" id="performance">
       <div class="container">
         <div class="section-header">
-          <span class="section-eyebrow">Model Performance</span>
-          <h2 class="section-title">Verified Deployed-Model Evaluation</h2>
+          <h2 class="section-title">Model performance</h2>
           <p class="section-desc">
-            All metrics below come directly from the deployed models' archived evaluation artifacts (<code>metrics.json</code> and <code>model_card.json</code>) on the lesion-disjoint HAM10000 split. Test and validation results are separated below.
+            Compare the two deployed models on HAM10000. The validation set was used to choose the thresholds. The test set was kept separate.
           </p>
         </div>
 
@@ -512,7 +525,7 @@
           </div>
 
           <div class="table-wrap" style="margin-top:20px;">
-            <table class="data-table">
+            <table class="data-table evaluation">
               <thead>
                 <tr>
                   <th>Deployed Model (Held-Out Test Split)</th>
@@ -585,7 +598,7 @@
           </div>
 
           <div class="table-wrap">
-            <table class="data-table">
+            <table class="data-table evaluation">
               <thead>
                 <tr>
                   <th>Model (Validation Split)</th>
@@ -631,11 +644,10 @@
     </section>
 
     <!-- Dataset Section -->
-    <section class="section" id="dataset">
+    <section class="section section-subtle" id="dataset">
       <div class="container">
         <div class="section-header">
-          <span class="section-eyebrow">Dataset</span>
-          <h2 class="section-title">HAM10000 Dermoscopy Benchmark</h2>
+          <h2 class="section-title">The HAM10000 dataset</h2>
           <p class="section-desc">
             All experiments use the public HAM10000 dataset (10,015 dermoscopic images from 7,470 unique lesions), partitioned with a lesion-level stratified 70/15/15 split (seed 42) so no lesion appears across two subsets.
           </p>
@@ -698,43 +710,42 @@
     </section>
 
     <!-- Research Section -->
-    <section class="section section-subtle" id="research">
+    <section class="section" id="research">
       <div class="container">
         <div class="section-header">
-          <span class="section-eyebrow">Research</span>
-          <h2 class="section-title">Academic Project Overview</h2>
+          <h2 class="section-title">Research notes</h2>
           <p class="section-desc">
-            Summary of the experimental design, explainability approach, evaluation protocol, and disclosed limitations of the DermaAI research prototype.
+            Read about the study design, model choices and limits of the results.
           </p>
         </div>
 
         <div class="research-grid">
-          <article class="research-card">
-            <h3>Research Overview</h3>
+          <details class="research-card">
+            <summary>What did the study compare?</summary>
             <p>DermaAI is a browser-based dermoscopic image-classification prototype developed to compare pretrained convolutional backbones under a uniform lesion-disjoint split of HAM10000 while exposing visual activation maps and explicit uncertainty warnings.</p>
-          </article>
-          <article class="research-card">
-            <h3>Problem Statement</h3>
+          </details>
+          <details class="research-card">
+            <summary>Why group images by lesion?</summary>
             <p>Malignant and benign pigmented skin lesions share subtle visual cues, and image-level random splits in benchmark datasets can leak multiple photographs of the same lesion across training and test sets, inflating reported performance.</p>
-          </article>
-          <article class="research-card">
-            <h3>Proposed Methodology</h3>
+          </details>
+          <details class="research-card">
+            <summary>How were the images split?</summary>
             <p>Group HAM10000 strictly by <code>lesion_id</code> (zero overlap between splits), select binary operating thresholds solely on validation data, integrate advisory OpenCV image-quality checks, and gate out-of-domain uploads before returning a classification.</p>
-          </article>
-          <article class="research-card">
-            <h3>Model Architecture</h3>
+          </details>
+          <details class="research-card">
+            <summary>Which models are available?</summary>
             <p>The deployed application serves ConvNeXt-Tiny (PyTorch, 27.82 M parameters, global average pooling + dropout 0.30 + linear output) as the default model, with MobileNetV2 (Keras, 21.83 MB) available as a lightweight alternative.</p>
-          </article>
-          <article class="research-card">
-            <h3>Explainable AI (Grad-CAM)</h3>
+          </details>
+          <details class="research-card">
+            <summary>How should I read a heatmap?</summary>
             <p>Single-image predictions include a 224&nbsp;&times;&nbsp;224 Grad-CAM heatmap over the final convolutional feature map blended onto the resized input. These maps visualize model activation for interpretability but have not been validated against dermatologist lesion masks.</p>
-          </article>
-          <article class="research-card">
-            <h3>Evaluation Methodology</h3>
+          </details>
+          <details class="research-card">
+            <summary>How was performance measured?</summary>
             <p>Performance is reported separately for validation and held-out test splits using accuracy, precision, sensitivity (recall), specificity, F1-score, ROC-AUC, and confusion matrices, supplemented by per-diagnosis detection rates and lesion-level bootstrap intervals.</p>
-          </article>
-          <article class="research-card full-span">
-            <h3>Research Limitations</h3>
+          </details>
+          <details class="research-card" open>
+            <summary>What are the limitations?</summary>
             <ul>
               <li>Deployed probabilities are <strong>uncalibrated</strong> and must not be interpreted as true clinical cancer probabilities.</li>
               <li>Heuristic risk-band labels (<code>low &lt; 0.30</code>, <code>medium &ge; 0.30</code>, <code>high &ge; 0.60</code>) are independent of the binary thresholds (0.525 and 0.22) and can disagree with the binary prediction.</li>
@@ -742,7 +753,7 @@
               <li>Trained and evaluated exclusively on HAM10000 dermoscopic images without external multi-centre validation, patient-level ID separation, or skin-tone subgroup benchmarking.</li>
               <li>Deployed application metrics above come from the separately trained production checkpoints and are kept strictly separate from exploratory notebook benchmarks reported in the ICSACS-614 paper.</li>
             </ul>
-          </article>
+          </details>
         </div>
       </div>
     </section>
@@ -781,22 +792,16 @@
       <div class="footer-grid">
         <div class="footer-col">
           <a href="#home" class="brand">
-            <span class="brand-mark" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                <path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/>
-                <path d="M9 12h6M12 9v6"/>
-              </svg>
-            </span>
-            DermaAI
+            <img class="brand-logo" src="{{ url_for('static', filename='brand/dermaai-light.svg') }}" width="1780" height="408" alt="DermaAI">
           </a>
-          <p>AI-powered dermatology research platform for skin lesion classification with Grad-CAM visual explanations on the HAM10000 benchmark.</p>
+          <p>A research project on skin lesion classification and visual explanations using the HAM10000 dataset.</p>
         </div>
         <div class="footer-col">
           <h4>Platform</h4>
           <ul>
             <li><a href="#home">Home</a></li>
             <li><a href="#analyze">Analyze Image</a></li>
-            <li><a href="#methodology">Methodology</a></li>
+            <li><a href="#methodology">How it works</a></li>
             <li><a href="#performance">Performance</a></li>
           </ul>
         </div>
@@ -810,12 +815,14 @@
         </div>
       </div>
       <div class="footer-bottom">
-        <span>DermaAI &middot; Experimental Dermatology Research Prototype</span>
+        <span>DermaAI &middot; Dermatology research</span>
+        <a href="https://www.pexels.com/photo/freckles-on-woman-cheek-21230591/" rel="noopener noreferrer">Photography by Ejov Igor on Pexels</a>
         <span>Not a medical diagnostic tool &middot; For educational &amp; research use only</span>
       </div>
     </div>
   </footer>
 
+  <script src="{{ url_for('static', filename='js/workspace.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
 </body>
 </html>

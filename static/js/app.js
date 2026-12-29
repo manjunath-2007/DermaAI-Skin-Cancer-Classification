@@ -18,6 +18,7 @@
   let previewObjectUrl = null;
   let serverActiveModel = 'convnext_tiny';
   let isAnalyzing = false;
+  let serviceReady = false;
   let healthRetryTimer = null;
   const HEALTH_RETRY_DELAYS_MS = [3000, 6000, 10000];
   const PREDICT_TIMEOUT_MS = 120000; // Allow Cloud Run scale-to-zero cold starts
@@ -38,25 +39,29 @@
     });
   }
 
-  // Highlight active section link on scroll
+  // Keep the current location accurate after clicking Home or jumping across sections.
   const navAnchors = Array.from(document.querySelectorAll('#navLinks a'));
-  const sectionIds = navAnchors.map((a) => a.getAttribute('href').slice(1));
-  const sections = sectionIds.map((id) => document.getElementById(id)).filter(Boolean);
-  if ('IntersectionObserver' in window && sections.length) {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            navAnchors.forEach((a) => {
-              a.classList.toggle('active', a.getAttribute('href') === `#${entry.target.id}`);
-            });
-          }
-        });
-      },
-      { rootMargin: '-35% 0px -55% 0px', threshold: 0 }
-    );
-    sections.forEach((sec) => observer.observe(sec));
+  const sections = navAnchors.map((link) => document.querySelector(link.hash));
+  let scheduled = false;
+  function markSection() {
+    scheduled = false;
+    const index = sections.findIndex((section) => {
+      const bounds = section.getBoundingClientRect();
+      return bounds.top <= innerHeight * 0.35 && bounds.bottom > innerHeight * 0.35;
+    });
+    navAnchors.forEach((link, i) => {
+      link.classList.toggle('active', i === index);
+      if (i === index) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    });
   }
+  function scheduleSection() {
+    if (!scheduled) requestAnimationFrame(markSection);
+    scheduled = true;
+  }
+  window.addEventListener('scroll', scheduleSection, {passive:true});
+  window.addEventListener('resize', scheduleSection);
+  markSection();
 
   // ── Performance Split Tabs ─────────────────────────────────────────
   document.querySelectorAll('.tab-btn').forEach((btn) => {
@@ -123,20 +128,19 @@
   }
 
   // ── Live Readiness Check (GET /health + GET /ready with cold-start retry) ──
-  function setConnectionStatus(dotClass, pillText, heroText, showRetry = false) {
+  function setConnectionStatus(dotClass, pillText, showRetry = false) {
     const dot = $('modelStatusDot');
     const text = $('activeModelText');
-    const hero = $('heroServerStatus');
     const retryBtn = $('retryHealthBtn');
+    serviceReady = dotClass === 'ready';
+    analyzeBtn.disabled = !serviceReady || !selectedFile || isAnalyzing;
     if (dot) dot.className = `status-dot${dotClass ? ' ' + dotClass : ''}`;
     if (text) text.textContent = pillText;
-    if (hero) {
-      hero.textContent = '';
-      const heroDot = document.createElement('span');
-      heroDot.className = `status-dot${dotClass ? ' ' + dotClass : ''}`;
-      hero.appendChild(heroDot);
-      hero.appendChild(document.createTextNode(heroText));
-    }
+    const note = $('connectionNote');
+    note.hidden = serviceReady;
+    note.textContent = showRetry
+      ? 'Live analysis is unavailable. Preview your image locally or compare the published model results. Retry the connection to enable analysis.'
+      : 'Checking the model connection. You can preview an image on this device while you wait.';
     if (retryBtn) retryBtn.style.display = showRetry ? 'inline-flex' : 'none';
   }
 
@@ -144,7 +148,7 @@
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const res = await fetch(url, { signal: controller.signal });
+      const res = await fetch(url, { signal: controller.signal, cache: 'no-store' });
       const data = await res.json().catch(() => ({}));
       return { res, data };
     } finally {
@@ -160,7 +164,6 @@
     setConnectionStatus(
       '',
       attempt === 0 ? 'Checking backend…' : 'Waking up backend…',
-      attempt === 0 ? 'Checking backend…' : 'Waking up…',
       false
     );
 
@@ -173,17 +176,20 @@
       const label = formatModelName(serverActiveModel);
 
       if (readyRes.res.ok && readyRes.data.ready === true) {
-        setConnectionStatus('ready', `${label} · Model ready`, 'Model ready', false);
+        setConnectionStatus('ready', `${label} · Model ready`, false);
         return true;
       }
 
-      const modelStatus = readyRes.data.model_status || 'initializing';
+      const modelStatus = readyRes.data.model_status;
+      if (!modelStatus && readyRes.res.status !== 404) {
+        throw new Error('Missing model status');
+      }
       if (modelStatus === 'initializing') {
-        setConnectionStatus('', 'Model initializing…', 'Initializing…', false);
+        setConnectionStatus('', 'Model initializing…', false);
         if (attempt < HEALTH_RETRY_DELAYS_MS.length) {
           healthRetryTimer = setTimeout(() => checkHealth(attempt + 1), HEALTH_RETRY_DELAYS_MS[attempt]);
         } else {
-          setConnectionStatus('error', 'Backend connected · Model initializing', 'Initializing…', true);
+          setConnectionStatus('error', 'Backend connected · Model initializing', true);
         }
         return false;
       }
@@ -195,11 +201,11 @@
           serverActiveModel = healthRes.data.active_model;
         }
         const hLabel = formatModelName(serverActiveModel);
-        if (healthRes.res.ok && Boolean(healthRes.data.model_loaded)) {
-          setConnectionStatus('ready', `${hLabel} · Model ready`, 'Model ready', false);
+        if (healthRes.res.ok && healthRes.data.model_loaded === true) {
+          setConnectionStatus('ready', `${hLabel} · Model ready`, false);
           return true;
         }
-        setConnectionStatus('error', 'Backend connected · Model unavailable', 'Model unavailable', true);
+        setConnectionStatus('error', 'Backend connected · Model unavailable', true);
         return false;
       }
 
@@ -208,15 +214,15 @@
         : modelStatus === 'domain_unavailable'
           ? 'Backend connected · Domain ref. missing'
           : 'Backend connected · Model unavailable';
-      setConnectionStatus('error', unavailableLabel, 'Model unavailable', true);
+      setConnectionStatus('error', unavailableLabel, true);
       return false;
     } catch {
       if (attempt < HEALTH_RETRY_DELAYS_MS.length) {
-        setConnectionStatus('', 'Waking up backend…', 'Waking up…', false);
+        setConnectionStatus('', 'Waking up backend…', false);
         healthRetryTimer = setTimeout(() => checkHealth(attempt + 1), HEALTH_RETRY_DELAYS_MS[attempt]);
         return false;
       }
-      setConnectionStatus('error', 'Backend temporarily unavailable', 'Backend unavailable', true);
+      setConnectionStatus('error', 'Backend temporarily unavailable', true);
       return false;
     }
   }
@@ -238,6 +244,7 @@
   const removeBtn = $('removeBtn');
 
   function handleFile(file) {
+    if (isAnalyzing) return;
     setError('');
     if (!file) return;
     const typeOk = ALLOWED_TYPES.includes(file.type) || (!file.type && ALLOWED_EXT_RE.test(file.name || ''));
@@ -254,6 +261,8 @@
     previewObjectUrl = URL.createObjectURL(file);
     selectedFile = file;
     lastResult = null;
+    $('gradcamOrig').removeAttribute('src');
+    $('gradcamOverlay').removeAttribute('src');
 
     previewImg.src = previewObjectUrl;
     $('previewFilename').textContent = file.name;
@@ -265,7 +274,7 @@
     browseBtn.style.display = 'none';
     changeBtn.style.display = 'inline-flex';
     removeBtn.style.display = 'inline-flex';
-    analyzeBtn.disabled = false;
+    analyzeBtn.disabled = !serviceReady;
 
     renderQualityWarnings('qualityWarningsUpload', []);
     renderQualityWarnings('qualityWarningsResult', []);
@@ -273,14 +282,17 @@
   }
 
   function resetUpload() {
+    if (isAnalyzing) return;
     if (previewObjectUrl) {
       URL.revokeObjectURL(previewObjectUrl);
       previewObjectUrl = null;
     }
     selectedFile = null;
     lastResult = null;
+    $('gradcamOrig').removeAttribute('src');
+    $('gradcamOverlay').removeAttribute('src');
     fileInput.value = '';
-    previewImg.src = '';
+    previewImg.removeAttribute('src');
 
     dropzone.style.display = 'flex';
     previewBox.classList.remove('visible');
@@ -333,8 +345,10 @@
 
   // ── Prediction Request (POST /predict) ─────────────────────────────
   analyzeBtn.addEventListener('click', async () => {
-    if (!selectedFile || isAnalyzing) return;
+    if (!selectedFile || isAnalyzing || !serviceReady) return;
+    // Do not let an in-flight response be paired with a replacement image.
     isAnalyzing = true;
+    changeBtn.disabled = removeBtn.disabled = true;
     setError('');
     renderQualityWarnings('qualityWarningsUpload', []);
     renderQualityWarnings('qualityWarningsResult', []);
@@ -365,29 +379,30 @@
         throw new Error(data.error || 'Too many requests. Please wait a moment and retry.');
       }
       if (res.status === 503) {
-        setConnectionStatus('error', 'Backend connected · Model unavailable', 'Model unavailable', true);
+        setConnectionStatus('error', 'Backend connected · Model unavailable', true);
         throw new Error(data.error || 'Model is initializing or unavailable. Please retry shortly.');
       }
       if (!res.ok || data.success === false) {
         throw new Error(data.error || data.message || 'Analysis failed. Please try another image.');
       }
 
-      setConnectionStatus('ready', `${formatModelName(serverActiveModel)} · Model ready`, 'Model ready', false);
+      setConnectionStatus('ready', `${formatModelName(serverActiveModel)} · Model ready`, false);
       displayResult(data);
     } catch (err) {
       setResultState('idle');
       if (err.name === 'AbortError') {
         setError('Request timed out while waking or running the backend. Please retry.');
       } else if (err instanceof TypeError) {
-        setConnectionStatus('error', 'Backend temporarily unavailable', 'Backend unavailable', true);
+        setConnectionStatus('error', 'Backend temporarily unavailable', true);
         setError('Backend temporarily unavailable. Please wait a moment and click Retry Connection.');
       } else {
         setError(err.message || 'Analysis failed.');
       }
     } finally {
       clearTimeout(timer);
+      changeBtn.disabled = removeBtn.disabled = false;
       isAnalyzing = false;
-      analyzeBtn.disabled = !selectedFile;
+      analyzeBtn.disabled = !serviceReady || !selectedFile;
     }
   });
 
